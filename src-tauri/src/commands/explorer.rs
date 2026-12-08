@@ -11,6 +11,19 @@ pub fn get_home_directory() -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn open_file(path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.exists() {
+        return Err(format!("Path does not exist: {}", path.display()));
+    }
+    if path.is_dir() {
+        return Err(format!("Is a directory: {}", path.display()));
+    }
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|e| format!("Cannot open {}: {e}", path.display()))
+}
+
+#[tauri::command]
 pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
     let path = PathBuf::from(path);
     if !path.exists() {
@@ -20,4 +33,15 @@ pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
         return Err(format!("Not a directory: {}", path.display()));
     }
     filesystem::list_directory(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_file_rejects_missing_paths_and_directories() {
+        assert!(open_file("/definitely/not/here_rust_explorer_xyz".into()).is_err());
+        assert!(open_file(std::env::temp_dir().to_string_lossy().into()).is_err());
+    }
 }

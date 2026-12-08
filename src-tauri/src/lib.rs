@@ -8,7 +8,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::explorer::get_home_directory,
-            commands::explorer::list_directory
+            commands::explorer::list_directory,
+            commands::explorer::open_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

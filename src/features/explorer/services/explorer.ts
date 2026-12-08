@@ -8,3 +8,7 @@ export function getHomeDirectory(): Promise<string> {
 export function listDirectory(path: string): Promise<FileEntry[]> {
   return invoke<FileEntry[]>("list_directory", { path });
 }
+
+export function openFile(path: string): Promise<void> {
+  return invoke<void>("open_file", { path });
+}
