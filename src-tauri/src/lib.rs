@@ -6,7 +6,10 @@ mod services;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![commands::explorer::list_directory])
+        .invoke_handler(tauri::generate_handler![
+            commands::explorer::get_home_directory,
+            commands::explorer::list_directory
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
