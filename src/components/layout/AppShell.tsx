@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Breadcrumbs } from "../../features/explorer/components/Breadcrumbs";
 import { Sidebar } from "./Sidebar";
 
 export function AppShell({
@@ -16,9 +17,7 @@ export function AppShell({
     <div className="shell">
       <header className="shell-header">
         <span className="brand">Rust Explorer</span>
-        <span className="current-path" title={currentPath}>
-          {currentPath || "…"}
-        </span>
+        <Breadcrumbs path={currentPath} onNavigate={onNavigate} />
       </header>
       <div className="shell-body">
         <Sidebar home={home} onNavigate={onNavigate} />

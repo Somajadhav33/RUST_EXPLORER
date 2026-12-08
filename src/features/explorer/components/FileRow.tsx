@@ -27,15 +27,18 @@ export function FileRow({
   entry,
   selected,
   onSelect,
+  onOpen,
 }: {
   entry: FileEntry;
   selected: boolean;
   onSelect: (path: string) => void;
+  onOpen: (entry: FileEntry) => void;
 }) {
   return (
     <tr
       className={selected ? "selected" : undefined}
       onClick={() => onSelect(entry.path)}
+      onDoubleClick={() => onOpen(entry)}
     >
       <td className="name">
         <span className={`icon ${entry.isDirectory ? "dir" : "file"}`} aria-hidden />

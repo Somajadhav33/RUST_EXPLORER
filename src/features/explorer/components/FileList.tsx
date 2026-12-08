@@ -2,7 +2,13 @@ import { useState } from "react";
 import type { FileEntry } from "../types/file";
 import { FileRow } from "./FileRow";
 
-export function FileList({ entries }: { entries: FileEntry[] }) {
+export function FileList({
+  entries,
+  onOpen,
+}: {
+  entries: FileEntry[];
+  onOpen: (entry: FileEntry) => void;
+}) {
   const [selected, setSelected] = useState("");
 
   return (
@@ -22,6 +28,7 @@ export function FileList({ entries }: { entries: FileEntry[] }) {
             entry={entry}
             selected={entry.path === selected}
             onSelect={setSelected}
+            onOpen={onOpen}
           />
         ))}
       </tbody>
