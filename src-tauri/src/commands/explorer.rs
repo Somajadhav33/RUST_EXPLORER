@@ -23,8 +23,9 @@ pub fn open_file(path: String) -> Result<(), String> {
         .map_err(|e| format!("Cannot open {}: {e}", path.display()))
 }
 
+// async so directory reads don't run on the main thread and freeze the UI
 #[tauri::command]
-pub fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
+pub async fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
     let path = PathBuf::from(path);
     if !path.exists() {
         return Err(format!("Path does not exist: {}", path.display()));
