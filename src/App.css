@@ -188,16 +188,14 @@ body {
 }
 
 .icon {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin-right: 8px;
-  vertical-align: -2px;
-  border: 1.5px solid #9a9a9a;
-  border-radius: 2px;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  flex-shrink: 0;
+  color: #7a7a7a;
 }
 
-.icon.dir {
-  border-color: #2563eb;
-  background: #dbeafe;
+.icon.folder {
+  color: #2563eb;
 }

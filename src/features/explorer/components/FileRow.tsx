@@ -1,4 +1,5 @@
 import type { FileEntry } from "../types/file";
+import { FileIcon } from "./FileIcon";
 
 export function formatSize(bytes: number | null): string {
   if (bytes === null) return "—";
@@ -41,7 +42,7 @@ export function FileRow({
       onDoubleClick={() => onOpen(entry)}
     >
       <td className="name">
-        <span className={`icon ${entry.isDirectory ? "dir" : "file"}`} aria-hidden />
+        <FileIcon name={entry.name} isDirectory={entry.isDirectory} />
         {entry.name}
       </td>
       <td>{fileType(entry)}</td>
