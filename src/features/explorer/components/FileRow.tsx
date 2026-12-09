@@ -18,7 +18,7 @@ export function formatDate(ms: number | null): string {
   return ms === null ? "—" : new Date(ms).toLocaleString();
 }
 
-function fileType(entry: FileEntry): string {
+export function fileType(entry: FileEntry): string {
   if (entry.isDirectory) return "Folder";
   const dot = entry.name.lastIndexOf(".");
   return dot > 0 ? entry.name.slice(dot + 1).toUpperCase() : "File";
@@ -27,20 +27,16 @@ function fileType(entry: FileEntry): string {
 export function FileRow({
   entry,
   selected,
-  onSelect,
-  onOpen,
+  onClick,
+  onDoubleClick,
 }: {
   entry: FileEntry;
   selected: boolean;
-  onSelect: (path: string) => void;
-  onOpen: (entry: FileEntry) => void;
+  onClick: (e: React.MouseEvent) => void;
+  onDoubleClick: () => void;
 }) {
   return (
-    <tr
-      className={selected ? "selected" : undefined}
-      onClick={() => onSelect(entry.path)}
-      onDoubleClick={() => onOpen(entry)}
-    >
+    <tr className={selected ? "selected" : undefined} onClick={onClick} onDoubleClick={onDoubleClick}>
       <td className="name">
         <FileIcon name={entry.name} isDirectory={entry.isDirectory} />
         {entry.name}

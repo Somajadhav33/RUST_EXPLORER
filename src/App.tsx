@@ -9,11 +9,31 @@ import "./App.css";
 
 function App() {
   const { home, path, entries, status, error, load } = useDirectory();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openError, setOpenError] = useState("");
+
+  // a fresh listing invalidates selection (navigation or refresh)
+  useEffect(() => {
+    setSelected(new Set());
+  }, [entries]);
 
   useEffect(() => {
     setOpenError("");
   }, [path]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setSelected(new Set(entries.map((x) => x.path)));
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [entries]);
 
   function open(entry: FileEntry) {
     if (entry.isDirectory) {
@@ -39,7 +59,16 @@ function App() {
         </p>
       )}
       {status === "ok" &&
-        (entries.length === 0 ? <EmptyDirectory /> : <FileList entries={entries} onOpen={open} />)}
+        (entries.length === 0 ? (
+          <EmptyDirectory />
+        ) : (
+          <FileList
+            entries={entries}
+            selected={selected}
+            onChangeSelection={setSelected}
+            onOpen={open}
+          />
+        ))}
     </AppShell>
   );
 }
