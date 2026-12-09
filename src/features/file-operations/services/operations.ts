@@ -22,3 +22,12 @@ export function moveItems(sources: string[], dest: string, dryRun: boolean): Pro
 export function renameItem(path: string, newName: string): Promise<void> {
   return invoke<void>("rename_item", { path, newName });
 }
+
+export interface DeleteReport {
+  deleted: number;
+  failures: OpFailure[];
+}
+
+export function deleteItems(paths: string[]): Promise<DeleteReport> {
+  return invoke<DeleteReport>("delete_items", { paths });
+}

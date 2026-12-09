@@ -203,6 +203,11 @@ body {
   font-size: 13px;
 }
 
+.confirm-bar.danger {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
 .status.error {
   color: #b91c1c;
 }

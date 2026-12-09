@@ -8,6 +8,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::explorer::copy_items,
+            commands::explorer::delete_items,
             commands::explorer::get_home_directory,
             commands::explorer::list_directory,
             commands::explorer::move_items,

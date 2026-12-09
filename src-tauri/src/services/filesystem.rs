@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::models::copy_report::{CopyReport, OpFailure};
+use crate::models::copy_report::{CopyReport, DeleteReport, OpFailure};
 use crate::models::file_entry::FileEntry;
 
 /// List the direct children of `path`.
@@ -187,6 +187,29 @@ fn remove_entry(path: &Path) -> io::Result<()> {
     } else {
         fs::remove_file(path)
     }
+}
+
+/// Delete each path. `remove_dir_all` unlinks symlinks inside a tree
+/// without recursing into them. Per-item failures are collected.
+pub fn delete_items(paths: &[PathBuf]) -> DeleteReport {
+    let mut report = DeleteReport::default();
+    for path in paths {
+        if path.file_name().is_none() {
+            report.failures.push(OpFailure {
+                path: path.display().to_string(),
+                message: "Refusing to delete a filesystem root".to_string(),
+            });
+            continue;
+        }
+        match remove_entry(path) {
+            Ok(()) => report.deleted += 1,
+            Err(e) => report.failures.push(OpFailure {
+                path: path.display().to_string(),
+                message: e.to_string(),
+            }),
+        }
+    }
+    report
 }
 
 fn free_name(dir: &Path, name: &str) -> String {
@@ -433,5 +456,58 @@ mod tests {
         assert!(tree.join("a.txt").exists());
 
         let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn deletes_files_and_non_empty_directories() {
+        let (src, _dest) = setup("del1");
+        fs::write(src.join("a.txt"), "x").unwrap();
+        fs::create_dir_all(src.join("dir/sub")).unwrap();
+        fs::write(src.join("dir/sub/b.txt"), "y").unwrap();
+
+        let report = delete_items(&[src.join("a.txt"), src.join("dir")]);
+        assert_eq!(report.deleted, 2, "{:?}", report.failures);
+        assert!(report.failures.is_empty());
+        assert!(!src.join("a.txt").exists());
+        assert!(!src.join("dir").exists());
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn delete_missing_item_is_partial_failure_not_fatal() {
+        let (src, _dest) = setup("del2");
+        fs::write(src.join("a.txt"), "x").unwrap();
+
+        let report = delete_items(&[src.join("gone.txt"), src.join("a.txt")]);
+        assert_eq!(report.deleted, 1);
+        assert_eq!(report.failures.len(), 1);
+        assert!(!src.join("a.txt").exists());
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn delete_does_not_follow_symlinks() {
+        let (src, _dest) = setup("del3");
+        let target = src.join("target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("keep.txt"), "safe").unwrap();
+        std::os::unix::fs::symlink(&target, src.join("link")).unwrap();
+
+        let report = delete_items(&[src.join("link")]);
+        assert_eq!(report.deleted, 1, "{:?}", report.failures);
+        assert!(!src.join("link").exists());
+        assert_eq!(fs::read_to_string(target.join("keep.txt")).unwrap(), "safe");
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn delete_refuses_filesystem_roots() {
+        let report = delete_items(&[PathBuf::from("/")]);
+        assert_eq!(report.deleted, 0);
+        assert!(report.failures[0].message.contains("root"));
     }
 }

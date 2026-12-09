@@ -12,6 +12,7 @@ export function Toolbar({
   onCut,
   onPaste,
   onRename,
+  onDelete,
 }: {
   canCopy: boolean;
   canPaste: boolean;
@@ -24,6 +25,7 @@ export function Toolbar({
   onCut: () => void;
   onPaste: () => void;
   onRename: () => void;
+  onDelete: () => void;
 }) {
   return (
     <div className="toolbar">
@@ -42,6 +44,9 @@ export function Toolbar({
         onClick={onRename}
       >
         Rename
+      </button>
+      <button type="button" disabled={disabled || !canCopy} onClick={onDelete}>
+        Delete
       </button>
       {clipboard && (
         <span className={`clipboard-indicator ${clipboard.mode}`} role="status">
@@ -76,6 +81,31 @@ export function ConflictBar({
       </span>
       <button type="button" onClick={onKeepBoth}>
         Keep both
+      </button>
+      <button type="button" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+export function DeleteBar({
+  count,
+  onConfirm,
+  onCancel,
+}: {
+  count: number;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="confirm-bar danger" role="alert">
+      <span>
+        Delete {count} item(s)? This may be permanent — there is no trash
+        backup.
+      </span>
+      <button type="button" onClick={onConfirm}>
+        Delete
       </button>
       <button type="button" onClick={onCancel}>
         Cancel

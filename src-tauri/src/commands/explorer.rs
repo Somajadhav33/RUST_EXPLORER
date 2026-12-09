@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::models::copy_report::CopyReport;
+use crate::models::copy_report::{CopyReport, DeleteReport};
 use crate::models::file_entry::FileEntry;
 use crate::services::filesystem;
 
@@ -49,6 +49,12 @@ pub async fn copy_items(sources: Vec<String>, dest: String, dry_run: bool) -> Co
 pub async fn move_items(sources: Vec<String>, dest: String, dry_run: bool) -> CopyReport {
     let sources: Vec<PathBuf> = sources.into_iter().map(PathBuf::from).collect();
     filesystem::move_items(&sources, Path::new(&dest), dry_run)
+}
+
+#[tauri::command]
+pub async fn delete_items(paths: Vec<String>) -> DeleteReport {
+    let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+    filesystem::delete_items(&paths)
 }
 
 #[tauri::command]

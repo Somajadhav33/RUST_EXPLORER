@@ -15,3 +15,10 @@ pub struct OpFailure {
     pub path: String,
     pub message: String,
 }
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteReport {
+    pub deleted: usize,
+    pub failures: Vec<OpFailure>,
+}

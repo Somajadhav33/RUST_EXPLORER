@@ -5,7 +5,7 @@ import { FileList } from "./features/explorer/components/FileList";
 import { useDirectory } from "./features/explorer/hooks/useDirectory";
 import { openFile } from "./features/explorer/services/explorer";
 import type { FileEntry } from "./features/explorer/types/file";
-import { ConflictBar, Toolbar } from "./features/file-operations/components/Toolbar";
+import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
 
@@ -59,7 +59,7 @@ function App() {
           canCopy={selected.size > 0}
           canPaste={ops.clipboard !== null}
           canRename={selected.size === 1}
-          disabled={ops.busy || ops.conflicts !== null}
+          disabled={ops.busy || ops.conflicts !== null || ops.pendingDelete !== null}
           renaming={ops.renaming !== null}
           feedback={ops.feedback}
           clipboard={ops.clipboard}
@@ -67,6 +67,14 @@ function App() {
           onCut={ops.cut}
           onPaste={ops.paste}
           onRename={ops.startRename}
+          onDelete={ops.startDelete}
+        />
+      )}
+      {status === "ok" && ops.pendingDelete && (
+        <DeleteBar
+          count={ops.pendingDelete.length}
+          onConfirm={ops.confirmDelete}
+          onCancel={ops.cancelDelete}
         />
       )}
       {status === "ok" && ops.conflicts && (
