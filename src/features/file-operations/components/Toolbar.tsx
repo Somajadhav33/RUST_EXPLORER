@@ -5,6 +5,7 @@ export function Toolbar({
   canPaste,
   canRename,
   disabled,
+  busy,
   renaming,
   feedback,
   clipboard,
@@ -18,6 +19,7 @@ export function Toolbar({
   canPaste: boolean;
   canRename: boolean;
   disabled: boolean;
+  busy: boolean;
   renaming: boolean;
   feedback: Feedback | null;
   clipboard: Clipboard | null;
@@ -51,6 +53,11 @@ export function Toolbar({
       {clipboard && (
         <span className={`clipboard-indicator ${clipboard.mode}`} role="status">
           {clipboard.mode === "cut" ? "Cut" : "Copied"}: {clipboard.paths.length} item(s)
+        </span>
+      )}
+      {busy && !feedback && (
+        <span className="feedback" role="status">
+          Working…
         </span>
       )}
       {feedback && (

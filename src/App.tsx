@@ -85,6 +85,7 @@ function App() {
           canPaste={ops.clipboard !== null}
           canRename={selected.size === 1}
           disabled={ops.busy || ops.conflicts !== null || ops.pendingDelete !== null}
+          busy={ops.busy}
           renaming={ops.renaming !== null}
           feedback={ops.feedback}
           clipboard={ops.clipboard}
