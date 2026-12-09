@@ -5,12 +5,19 @@ import { FileList } from "./features/explorer/components/FileList";
 import { useDirectory } from "./features/explorer/hooks/useDirectory";
 import { openFile } from "./features/explorer/services/explorer";
 import type { FileEntry } from "./features/explorer/types/file";
+import { ConflictBar, Toolbar } from "./features/file-operations/components/Toolbar";
+import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
 
 function App() {
   const { home, path, entries, status, error, load } = useDirectory();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openError, setOpenError] = useState("");
+  const ops = useFileOperations({
+    destPath: path,
+    selected: [...selected],
+    reload: () => load(path),
+  });
 
   // a fresh listing invalidates selection (navigation or refresh)
   useEffect(() => {
@@ -47,6 +54,23 @@ function App() {
 
   return (
     <AppShell home={home} currentPath={path} onNavigate={load}>
+      {status === "ok" && (
+        <Toolbar
+          canCopy={selected.size > 0}
+          canPaste={ops.clipboard.length > 0}
+          disabled={ops.busy || ops.conflicts !== null}
+          feedback={ops.feedback}
+          onCopy={ops.copy}
+          onPaste={ops.paste}
+        />
+      )}
+      {status === "ok" && ops.conflicts && (
+        <ConflictBar
+          names={ops.conflicts.names}
+          onKeepBoth={ops.keepBoth}
+          onCancel={ops.cancelConflicts}
+        />
+      )}
       {status === "loading" && <p className="status">Loading…</p>}
       {status === "error" && (
         <p className="status error" role="alert">
