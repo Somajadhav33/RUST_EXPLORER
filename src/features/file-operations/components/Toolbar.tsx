@@ -3,21 +3,27 @@ import type { Clipboard, Feedback } from "../hooks/useFileOperations";
 export function Toolbar({
   canCopy,
   canPaste,
+  canRename,
   disabled,
+  renaming,
   feedback,
   clipboard,
   onCopy,
   onCut,
   onPaste,
+  onRename,
 }: {
   canCopy: boolean;
   canPaste: boolean;
+  canRename: boolean;
   disabled: boolean;
+  renaming: boolean;
   feedback: Feedback | null;
   clipboard: Clipboard | null;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
+  onRename: () => void;
 }) {
   return (
     <div className="toolbar">
@@ -29,6 +35,13 @@ export function Toolbar({
       </button>
       <button type="button" disabled={disabled || !canPaste} onClick={onPaste}>
         Paste
+      </button>
+      <button
+        type="button"
+        disabled={disabled || renaming || !canRename}
+        onClick={onRename}
+      >
+        Rename
       </button>
       {clipboard && (
         <span className={`clipboard-indicator ${clipboard.mode}`} role="status">

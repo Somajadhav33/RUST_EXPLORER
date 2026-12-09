@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::copy_report::CopyReport;
@@ -50,6 +51,34 @@ pub async fn move_items(sources: Vec<String>, dest: String, dry_run: bool) -> Co
     filesystem::move_items(&sources, Path::new(&dest), dry_run)
 }
 
+#[tauri::command]
+pub fn rename_item(path: String, new_name: String) -> Result<(), String> {
+    if new_name.is_empty() {
+        return Err("Name cannot be empty".to_string());
+    }
+    if new_name.contains('/') || new_name.contains('\\') {
+        return Err("Name cannot contain path separators".to_string());
+    }
+    if new_name == "." || new_name == ".." {
+        return Err("Invalid name".to_string());
+    }
+
+    let path = PathBuf::from(path);
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Cannot determine parent".to_string())?;
+    if fs::symlink_metadata(&path).is_err() {
+        return Err("Item no longer exists".to_string());
+    }
+
+    let target = parent.join(&new_name);
+    if target != path && fs::symlink_metadata(&target).is_ok() {
+        return Err(format!("An item named \"{new_name}\" already exists"));
+    }
+
+    fs::rename(&path, &target).map_err(|e| format!("Cannot rename: {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,5 +87,42 @@ mod tests {
     fn open_file_rejects_missing_paths_and_directories() {
         assert!(open_file("/definitely/not/here_rust_explorer_xyz".into()).is_err());
         assert!(open_file(std::env::temp_dir().to_string_lossy().into()).is_err());
+    }
+
+    #[test]
+    fn rename_item_validates_and_renames() {
+        let dir = std::env::temp_dir().join(format!("rust_explorer_rename_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("old.txt");
+        fs::write(&file, "x").unwrap();
+        let path = file.to_string_lossy().into_owned();
+
+        assert!(rename_item(path.clone(), "".into()).is_err());
+        assert!(rename_item(path.clone(), "a/b.txt".into()).is_err());
+        assert!(rename_item(path.clone(), "..".into()).is_err());
+        assert!(
+            rename_item(
+                dir.join("gone.txt").to_string_lossy().into_owned(),
+                "x".into()
+            )
+            .is_err()
+        );
+
+        assert!(rename_item(path.clone(), "new.txt".into()).is_ok());
+        assert!(dir.join("new.txt").exists());
+        assert!(!file.exists());
+
+        fs::write(dir.join("other.txt"), "y").unwrap();
+        assert!(
+            rename_item(
+                dir.join("new.txt").to_string_lossy().into_owned(),
+                "other.txt".into()
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read_to_string(dir.join("other.txt")).unwrap(), "y");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

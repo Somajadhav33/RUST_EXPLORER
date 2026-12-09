@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { FileEntry } from "../types/file";
 import { FileIcon } from "./FileIcon";
 
@@ -27,23 +28,72 @@ export function fileType(entry: FileEntry): string {
 export function FileRow({
   entry,
   selected,
+  renaming,
   onClick,
   onDoubleClick,
+  onSubmitRename,
+  onCancelRename,
 }: {
   entry: FileEntry;
   selected: boolean;
+  renaming: boolean;
   onClick: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
+  onSubmitRename: (newName: string) => void;
+  onCancelRename: () => void;
 }) {
   return (
     <tr className={selected ? "selected" : undefined} onClick={onClick} onDoubleClick={onDoubleClick}>
       <td className="name">
-        <FileIcon name={entry.name} isDirectory={entry.isDirectory} />
-        {entry.name}
+        {renaming ? (
+          <RenameInput initial={entry.name} onSubmit={onSubmitRename} onCancel={onCancelRename} />
+        ) : (
+          <>
+            <FileIcon name={entry.name} isDirectory={entry.isDirectory} />
+            {entry.name}
+          </>
+        )}
       </td>
       <td>{fileType(entry)}</td>
       <td className="num">{entry.isDirectory ? "—" : formatSize(entry.sizeBytes)}</td>
       <td className="num">{formatDate(entry.modifiedAt)}</td>
     </tr>
+  );
+}
+
+function RenameInput({
+  initial,
+  onSubmit,
+  onCancel,
+}: {
+  initial: string;
+  onSubmit: (newName: string) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    // select the stem so the visible extension is preserved by default
+    const dot = initial.lastIndexOf(".");
+    el.setSelectionRange(0, dot > 0 ? dot : initial.length);
+  }, [initial]);
+
+  return (
+    <input
+      ref={ref}
+      className="rename-input"
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") onSubmit(value);
+        else if (e.key === "Escape") onCancel();
+      }}
+      onBlur={onCancel}
+    />
   );
 }

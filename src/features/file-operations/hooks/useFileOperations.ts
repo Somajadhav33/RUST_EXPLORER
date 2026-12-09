@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { copyItems, moveItems, type CopyReport } from "../services/operations";
+import { copyItems, moveItems, renameItem, type CopyReport } from "../services/operations";
 
 export interface Feedback {
   kind: "ok" | "error";
@@ -32,11 +32,13 @@ export function useFileOperations({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [conflicts, setConflicts] = useState<PendingConflicts | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
 
   // a pending conflict targets the old directory; drop it on navigation
   useEffect(() => {
     setConflicts(null);
     setFeedback(null);
+    setRenaming(null);
   }, [destPath]);
 
   function copy() {
@@ -126,15 +128,46 @@ export function useFileOperations({
     setFeedback(null);
   }
 
+  function startRename() {
+    if (selected.length !== 1 || busy || conflicts) return;
+    setRenaming(selected[0]);
+    setFeedback(null);
+  }
+
+  async function completeRename(newName: string) {
+    const target = renaming;
+    setRenaming(null);
+    if (!target) return;
+    if (newName === target.split("/").pop()) return;
+    setBusy(true);
+    try {
+      await renameItem(target, newName);
+      reload();
+      setFeedback({ kind: "ok", text: `Renamed to "${newName}"` });
+    } catch (e) {
+      setFeedback({ kind: "error", text: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cancelRename() {
+    setRenaming(null);
+  }
+
   return {
     clipboard,
     busy,
     feedback,
     conflicts,
+    renaming,
     copy,
     cut,
     paste,
     keepBoth,
     cancelConflicts,
+    startRename,
+    completeRename,
+    cancelRename,
   };
 }

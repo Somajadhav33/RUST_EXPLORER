@@ -58,12 +58,15 @@ function App() {
         <Toolbar
           canCopy={selected.size > 0}
           canPaste={ops.clipboard !== null}
+          canRename={selected.size === 1}
           disabled={ops.busy || ops.conflicts !== null}
+          renaming={ops.renaming !== null}
           feedback={ops.feedback}
           clipboard={ops.clipboard}
           onCopy={ops.copy}
           onCut={ops.cut}
           onPaste={ops.paste}
+          onRename={ops.startRename}
         />
       )}
       {status === "ok" && ops.conflicts && (
@@ -91,8 +94,11 @@ function App() {
           <FileList
             entries={entries}
             selected={selected}
+            renaming={ops.renaming}
             onChangeSelection={setSelected}
             onOpen={open}
+            onSubmitRename={ops.completeRename}
+            onCancelRename={ops.cancelRename}
           />
         ))}
     </AppShell>

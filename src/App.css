@@ -180,6 +180,17 @@ body {
   color: #b45309;
 }
 
+.rename-input {
+  width: 100%;
+  padding: 1px 4px;
+  border: 1px solid #2563eb;
+  border-radius: 3px;
+  font: inherit;
+  color: #171717;
+  background: #fff;
+  outline: none;
+}
+
 .confirm-bar {
   display: flex;
   align-items: center;

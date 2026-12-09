@@ -5,13 +5,19 @@ import { FileRow } from "./FileRow";
 export function FileList({
   entries,
   selected,
+  renaming,
   onChangeSelection,
   onOpen,
+  onSubmitRename,
+  onCancelRename,
 }: {
   entries: FileEntry[];
   selected: Set<string>;
+  renaming: string | null;
   onChangeSelection: (next: Set<string>) => void;
   onOpen: (entry: FileEntry) => void;
+  onSubmitRename: (newName: string) => void;
+  onCancelRename: () => void;
 }) {
   const [anchor, setAnchor] = useState("");
 
@@ -64,8 +70,11 @@ export function FileList({
             key={entry.path}
             entry={entry}
             selected={selected.has(entry.path)}
+            renaming={renaming === entry.path}
             onClick={(e) => handleClick(entry, e)}
             onDoubleClick={() => onOpen(entry)}
+            onSubmitRename={onSubmitRename}
+            onCancelRename={onCancelRename}
           />
         ))}
       </tbody>
