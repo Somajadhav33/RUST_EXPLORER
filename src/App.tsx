@@ -57,10 +57,12 @@ function App() {
       {status === "ok" && (
         <Toolbar
           canCopy={selected.size > 0}
-          canPaste={ops.clipboard.length > 0}
+          canPaste={ops.clipboard !== null}
           disabled={ops.busy || ops.conflicts !== null}
           feedback={ops.feedback}
+          clipboard={ops.clipboard}
           onCopy={ops.copy}
+          onCut={ops.cut}
           onPaste={ops.paste}
         />
       )}

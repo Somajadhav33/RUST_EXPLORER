@@ -1,18 +1,22 @@
-import type { Feedback } from "../hooks/useFileOperations";
+import type { Clipboard, Feedback } from "../hooks/useFileOperations";
 
 export function Toolbar({
   canCopy,
   canPaste,
   disabled,
   feedback,
+  clipboard,
   onCopy,
+  onCut,
   onPaste,
 }: {
   canCopy: boolean;
   canPaste: boolean;
   disabled: boolean;
   feedback: Feedback | null;
+  clipboard: Clipboard | null;
   onCopy: () => void;
+  onCut: () => void;
   onPaste: () => void;
 }) {
   return (
@@ -20,9 +24,17 @@ export function Toolbar({
       <button type="button" disabled={disabled || !canCopy} onClick={onCopy}>
         Copy
       </button>
+      <button type="button" disabled={disabled || !canCopy} onClick={onCut}>
+        Cut
+      </button>
       <button type="button" disabled={disabled || !canPaste} onClick={onPaste}>
         Paste
       </button>
+      {clipboard && (
+        <span className={`clipboard-indicator ${clipboard.mode}`} role="status">
+          {clipboard.mode === "cut" ? "Cut" : "Copied"}: {clipboard.paths.length} item(s)
+        </span>
+      )}
       {feedback && (
         <span className={`feedback ${feedback.kind}`} role="status">
           {feedback.text}

@@ -171,6 +171,15 @@ body {
   color: #b91c1c;
 }
 
+.clipboard-indicator {
+  font-size: 13px;
+  color: #6b6b6b;
+}
+
+.clipboard-indicator.cut {
+  color: #b45309;
+}
+
 .confirm-bar {
   display: flex;
   align-items: center;

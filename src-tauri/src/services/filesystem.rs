@@ -54,6 +54,17 @@ pub fn list_directory(path: &Path) -> io::Result<Vec<FileEntry>> {
 /// destination names are reported as conflicts; in a real run they get a
 /// free "name (1).ext" alias. Per-item failures are collected, not fatal.
 pub fn copy_items(sources: &[PathBuf], dest: &Path, dry_run: bool) -> CopyReport {
+    transfer(sources, dest, dry_run, false)
+}
+
+/// Move `sources` into `dest`. Same conflict rules as copy. Uses rename,
+/// falling back to copy-then-remove when rename fails (cross-filesystem);
+/// the source is only removed after the copy fully succeeded.
+pub fn move_items(sources: &[PathBuf], dest: &Path, dry_run: bool) -> CopyReport {
+    transfer(sources, dest, dry_run, true)
+}
+
+fn transfer(sources: &[PathBuf], dest: &Path, dry_run: bool, move_mode: bool) -> CopyReport {
     let mut report = CopyReport::default();
 
     if !dest.is_dir() {
@@ -83,11 +94,24 @@ pub fn copy_items(sources: &[PathBuf], dest: &Path, dry_run: bool) -> CopyReport
             continue;
         }
 
+        // a move into the folder the item already lives in is a no-op
+        if move_mode && src.parent() == Some(dest) {
+            report.failures.push(OpFailure {
+                path: src.display().to_string(),
+                message: "Item is already in this folder".to_string(),
+            });
+            continue;
+        }
+
         if let (Some(dc), Ok(sc)) = (&dest_canon, fs::canonicalize(src)) {
             if sc.is_dir() && dc.starts_with(&sc) {
                 report.failures.push(OpFailure {
                     path: src.display().to_string(),
-                    message: "Cannot copy a folder into itself".to_string(),
+                    message: if move_mode {
+                        "Cannot move a folder into itself".to_string()
+                    } else {
+                        "Cannot copy a folder into itself".to_string()
+                    },
                 });
                 continue;
             }
@@ -105,19 +129,64 @@ pub fn copy_items(sources: &[PathBuf], dest: &Path, dry_run: bool) -> CopyReport
             continue;
         }
 
-        match copy_entry(src, &target) {
-            Ok(()) => report.copied += 1,
-            Err(e) => {
-                let _ = fs::remove_dir_all(&target).or_else(|_| fs::remove_file(&target));
-                report.failures.push(OpFailure {
-                    path: src.display().to_string(),
-                    message: e.to_string(),
-                });
-            }
+        if move_mode {
+            move_one(src, &target, &mut report);
+        } else {
+            copy_one(src, &target, &mut report);
         }
     }
 
     report
+}
+
+fn copy_one(src: &Path, target: &Path, report: &mut CopyReport) {
+    match copy_entry(src, target) {
+        Ok(()) => report.copied += 1,
+        Err(e) => {
+            cleanup(target);
+            report.failures.push(OpFailure {
+                path: src.display().to_string(),
+                message: e.to_string(),
+            });
+        }
+    }
+}
+
+fn move_one(src: &Path, target: &Path, report: &mut CopyReport) {
+    if fs::rename(src, target).is_ok() {
+        report.copied += 1;
+        return;
+    }
+    // rename failed — typically cross-device: copy first, remove source only after
+    match copy_entry(src, target) {
+        Ok(()) => match remove_entry(src) {
+            Ok(()) => report.copied += 1,
+            Err(e) => report.failures.push(OpFailure {
+                path: src.display().to_string(),
+                message: format!("Copied, but source could not be removed: {e}"),
+            }),
+        },
+        Err(e) => {
+            cleanup(target);
+            report.failures.push(OpFailure {
+                path: src.display().to_string(),
+                message: e.to_string(),
+            });
+        }
+    }
+}
+
+fn cleanup(path: &Path) {
+    let _ = fs::remove_dir_all(path).or_else(|_| fs::remove_file(path));
+}
+
+fn remove_entry(path: &Path) -> io::Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    if meta.is_dir() && !meta.is_symlink() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    }
 }
 
 fn free_name(dir: &Path, name: &str) -> String {
@@ -293,6 +362,75 @@ mod tests {
         assert_eq!(report.copied, 1);
         assert_eq!(report.failures.len(), 1);
         assert!(dest.join("good.txt").exists());
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn moves_files_and_directories() {
+        let (src, dest) = setup("move1");
+        fs::write(src.join("a.txt"), "moved").unwrap();
+        fs::create_dir_all(src.join("dir/sub")).unwrap();
+        fs::write(src.join("dir/sub/b.txt"), "deep").unwrap();
+
+        let report = move_items(&[src.join("a.txt"), src.join("dir")], &dest, false);
+        assert_eq!(report.copied, 2, "{:?}", report.failures);
+        assert!(report.failures.is_empty());
+        assert!(!src.join("a.txt").exists());
+        assert!(!src.join("dir").exists());
+        assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "moved");
+        assert_eq!(
+            fs::read_to_string(dest.join("dir/sub/b.txt")).unwrap(),
+            "deep"
+        );
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn move_never_overwrites_and_dry_run_reports_conflicts() {
+        let (src, dest) = setup("move2");
+        fs::write(src.join("a.txt"), "source").unwrap();
+        fs::write(dest.join("a.txt"), "existing").unwrap();
+
+        let sources = vec![src.join("a.txt")];
+
+        let dry = move_items(&sources, &dest, true);
+        assert_eq!(dry.conflicts, vec!["a.txt".to_string()]);
+        assert!(src.join("a.txt").exists());
+
+        let real = move_items(&sources, &dest, false);
+        assert_eq!(real.copied, 1);
+        assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "existing");
+        assert_eq!(
+            fs::read_to_string(dest.join("a (1).txt")).unwrap(),
+            "source"
+        );
+        assert!(!src.join("a.txt").exists());
+
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+    }
+
+    #[test]
+    fn move_rejects_folder_into_own_descendant_and_same_folder() {
+        let (src, dest) = setup("move3");
+        let tree = src.join("tree");
+        fs::create_dir_all(tree.join("sub")).unwrap();
+        fs::write(tree.join("a.txt"), "x").unwrap();
+
+        let into_descendant = move_items(&[tree.clone()], &tree.join("sub"), false);
+        assert_eq!(into_descendant.copied, 0);
+        assert!(into_descendant.failures[0].message.contains("into itself"));
+        assert!(tree.join("a.txt").exists());
+
+        let same_folder = move_items(&[tree.join("a.txt")], &tree, false);
+        assert_eq!(same_folder.copied, 0);
+        assert!(
+            same_folder.failures[0]
+                .message
+                .contains("already in this folder")
+        );
+        assert!(tree.join("a.txt").exists());
 
         let _ = fs::remove_dir_all(src.parent().unwrap());
     }

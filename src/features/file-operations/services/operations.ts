@@ -14,3 +14,7 @@ export interface CopyReport {
 export function copyItems(sources: string[], dest: string, dryRun: boolean): Promise<CopyReport> {
   return invoke<CopyReport>("copy_items", { sources, dest, dryRun });
 }
+
+export function moveItems(sources: string[], dest: string, dryRun: boolean): Promise<CopyReport> {
+  return invoke<CopyReport>("move_items", { sources, dest, dryRun });
+}

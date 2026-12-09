@@ -10,6 +10,7 @@ pub fn run() {
             commands::explorer::copy_items,
             commands::explorer::get_home_directory,
             commands::explorer::list_directory,
+            commands::explorer::move_items,
             commands::explorer::open_file
         ])
         .run(tauri::generate_context!())

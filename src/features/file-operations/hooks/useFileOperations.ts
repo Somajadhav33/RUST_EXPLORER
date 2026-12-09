@@ -1,14 +1,22 @@
 import { useEffect, useState } from "react";
-import { copyItems } from "../services/operations";
+import { copyItems, moveItems, type CopyReport } from "../services/operations";
 
 export interface Feedback {
   kind: "ok" | "error";
   text: string;
 }
 
+export type ClipboardMode = "copy" | "cut";
+
+export interface Clipboard {
+  mode: ClipboardMode;
+  paths: string[];
+}
+
 interface PendingConflicts {
   sources: string[];
   names: string[];
+  mode: ClipboardMode;
 }
 
 export function useFileOperations({
@@ -20,7 +28,7 @@ export function useFileOperations({
   selected: string[];
   reload: () => void;
 }) {
-  const [clipboard, setClipboard] = useState<string[]>([]);
+  const [clipboard, setClipboard] = useState<Clipboard | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [conflicts, setConflicts] = useState<PendingConflicts | null>(null);
@@ -33,41 +41,65 @@ export function useFileOperations({
 
   function copy() {
     if (selected.length === 0) return;
-    setClipboard(selected);
+    setClipboard({ mode: "copy", paths: selected });
     setFeedback({ kind: "ok", text: `Copied ${selected.length} item(s)` });
   }
 
-  async function run(sources: string[]) {
-    const report = await copyItems(sources, destPath, false);
+  function cut() {
+    if (selected.length === 0) return;
+    setClipboard({ mode: "cut", paths: selected });
+    setFeedback({ kind: "ok", text: `Cut ${selected.length} item(s)` });
+  }
+
+  function transfer(sources: string[], mode: ClipboardMode, dryRun: boolean): Promise<CopyReport> {
+    return mode === "cut"
+      ? moveItems(sources, destPath, dryRun)
+      : copyItems(sources, destPath, dryRun);
+  }
+
+  async function run(sources: string[], mode: ClipboardMode) {
+    const report = await transfer(sources, mode, false);
     if (report.copied > 0) reload();
+    if (mode === "cut") {
+      // keep only what failed so a retry moves the rest
+      setClipboard(
+        report.failures.length === 0
+          ? null
+          : { mode, paths: report.failures.map((f) => f.path) },
+      );
+    }
     if (report.failures.length > 0) {
       setFeedback({
         kind: "error",
         text:
           report.copied > 0
-            ? `Copied ${report.copied}, failed ${report.failures.length}: ${report.failures[0].message}`
-            : `Paste failed: ${report.failures[0].message}`,
+            ? `${report.copied} succeeded, ${report.failures.length} failed: ${report.failures[0].message}`
+            : `${mode === "cut" ? "Move" : "Paste"} failed: ${report.failures[0].message}`,
       });
     } else {
-      setFeedback({ kind: "ok", text: `Pasted ${report.copied} item(s)` });
+      setFeedback({
+        kind: "ok",
+        text: `${mode === "cut" ? "Moved" : "Pasted"} ${report.copied} item(s)`,
+      });
     }
   }
 
   async function paste() {
-    if (busy || conflicts || clipboard.length === 0) return;
+    if (busy || conflicts || !clipboard) return;
+    const { mode, paths } = clipboard;
     setBusy(true);
     setFeedback(null);
     try {
-      const check = await copyItems(clipboard, destPath, true);
+      const check = await transfer(paths, mode, true);
       if (check.failures.length > 0) {
         setFeedback({ kind: "error", text: check.failures[0].message });
         return;
       }
       if (check.conflicts.length > 0) {
-        setConflicts({ sources: clipboard, names: check.conflicts });
+        setConflicts({ sources: paths, names: check.conflicts, mode });
         return;
       }
-      await run(clipboard);
+      await run(paths, mode);
     } catch (e) {
       setFeedback({ kind: "error", text: String(e) });
     } finally {
@@ -77,11 +109,11 @@ export function useFileOperations({
 
   async function keepBoth() {
     if (!conflicts || busy) return;
-    const sources = conflicts.sources;
+    const { sources, mode } = conflicts;
     setConflicts(null);
     setBusy(true);
     try {
-      await run(sources);
+      await run(sources, mode);
     } catch (e) {
       setFeedback({ kind: "error", text: String(e) });
     } finally {
@@ -100,6 +132,7 @@ export function useFileOperations({
     feedback,
     conflicts,
     copy,
+    cut,
     paste,
     keepBoth,
     cancelConflicts,

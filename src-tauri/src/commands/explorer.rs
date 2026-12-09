@@ -44,6 +44,12 @@ pub async fn copy_items(sources: Vec<String>, dest: String, dry_run: bool) -> Co
     filesystem::copy_items(&sources, Path::new(&dest), dry_run)
 }
 
+#[tauri::command]
+pub async fn move_items(sources: Vec<String>, dest: String, dry_run: bool) -> CopyReport {
+    let sources: Vec<PathBuf> = sources.into_iter().map(PathBuf::from).collect();
+    filesystem::move_items(&sources, Path::new(&dest), dry_run)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
