@@ -1,5 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use crate::models::copy_report::CopyReport;
 use crate::models::file_entry::FileEntry;
 use crate::services::filesystem;
 
@@ -34,6 +35,13 @@ pub async fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
         return Err(format!("Not a directory: {}", path.display()));
     }
     filesystem::list_directory(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))
+}
+
+// async so recursive copies don't run on the main thread and freeze the UI
+#[tauri::command]
+pub async fn copy_items(sources: Vec<String>, dest: String, dry_run: bool) -> CopyReport {
+    let sources: Vec<PathBuf> = sources.into_iter().map(PathBuf::from).collect();
+    filesystem::copy_items(&sources, Path::new(&dest), dry_run)
 }
 
 #[cfg(test)]
