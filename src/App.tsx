@@ -3,6 +3,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { EmptyDirectory } from "./features/explorer/components/EmptyDirectory";
 import { FileList } from "./features/explorer/components/FileList";
 import { useDirectory } from "./features/explorer/hooks/useDirectory";
+import { nextSort, sortEntries, type SortState } from "./features/explorer/sort";
 import { openFile } from "./features/explorer/services/explorer";
 import type { FileEntry } from "./features/explorer/types/file";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
@@ -13,6 +14,7 @@ function App() {
   const { home, path, entries, status, error, load } = useDirectory();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openError, setOpenError] = useState("");
+  const [sort, setSort] = useState<SortState>({ by: "name", dir: "asc" });
   const ops = useFileOperations({
     destPath: path,
     selected: [...selected],
@@ -126,11 +128,13 @@ function App() {
           <EmptyDirectory />
         ) : (
           <FileList
-            entries={entries}
+            entries={sortEntries(entries, sort)}
             selected={selected}
             renaming={ops.renaming}
+            sort={sort}
             onChangeSelection={setSelected}
             onOpen={open}
+            onSort={(by) => setSort((s) => nextSort(s, by))}
             onSubmitRename={ops.completeRename}
             onCancelRename={ops.cancelRename}
           />

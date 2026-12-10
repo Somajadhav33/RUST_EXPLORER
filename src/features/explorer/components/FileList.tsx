@@ -1,21 +1,26 @@
 import { useEffect, useState } from "react";
 import type { FileEntry } from "../types/file";
+import type { SortBy, SortState } from "../sort";
 import { FileRow } from "./FileRow";
 
 export function FileList({
   entries,
   selected,
   renaming,
+  sort,
   onChangeSelection,
   onOpen,
+  onSort,
   onSubmitRename,
   onCancelRename,
 }: {
   entries: FileEntry[];
   selected: Set<string>;
   renaming: string | null;
+  sort: SortState;
   onChangeSelection: (next: Set<string>) => void;
   onOpen: (entry: FileEntry) => void;
+  onSort: (by: SortBy) => void;
   onSubmitRename: (newName: string) => void;
   onCancelRename: () => void;
 }) {
@@ -25,6 +30,19 @@ export function FileList({
   useEffect(() => {
     setAnchor("");
   }, [entries]);
+
+  function header(label: string, by: SortBy) {
+    const active = sort.by === by;
+    return (
+      <th
+        onClick={() => onSort(by)}
+        aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+      >
+        {label}
+        {active && <span className="sort-arrow">{sort.dir === "asc" ? " ↑" : " ↓"}</span>}
+      </th>
+    );
+  }
 
   function handleClick(entry: FileEntry, e: React.MouseEvent) {
     const index = entries.findIndex((x) => x.path === entry.path);
@@ -58,10 +76,10 @@ export function FileList({
     <table className="file-table">
       <thead>
         <tr>
-          <th>Name</th>
-          <th>Type</th>
-          <th>Size</th>
-          <th>Modified</th>
+          {header("Name", "name")}
+          {header("Type", "type")}
+          {header("Size", "size")}
+          {header("Modified", "modified")}
         </tr>
       </thead>
       <tbody>

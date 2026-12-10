@@ -229,6 +229,16 @@ body {
   text-transform: uppercase;
   color: #6b6b6b;
   text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.file-table th:hover {
+  color: #171717;
+}
+
+.sort-arrow {
+  color: #2563eb;
 }
 
 .file-table td {
