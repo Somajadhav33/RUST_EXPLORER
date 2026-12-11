@@ -17,7 +17,7 @@ export function FilterBar({
   onChange: (next: FilterState) => void;
   onReset: () => void;
 }) {
-  const active = filter.kind !== "all" || filter.ext !== "";
+  const active = filter.kind !== "all" || filter.ext !== "" || filter.hidden;
   return (
     <div className="filter-bar" role="group" aria-label="Filters">
       {KINDS.map(({ value, label }) => (
@@ -46,6 +46,14 @@ export function FilterBar({
           </option>
         ))}
       </select>
+      <button
+        type="button"
+        className={filter.hidden ? "active" : ""}
+        aria-pressed={filter.hidden}
+        onClick={() => onChange({ ...filter, hidden: !filter.hidden })}
+      >
+        Hidden
+      </button>
       {active && (
         <button type="button" onClick={onReset}>
           Reset

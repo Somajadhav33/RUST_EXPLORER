@@ -132,7 +132,7 @@ function App() {
       {status === "ok" && entries.length > 0 && (
         <FilterBar
           filter={filter}
-          extensions={extensionsOf(entries)}
+          extensions={extensionsOf(entries, filter)}
           onChange={setFilter}
           onReset={() => setFilter(DEFAULT_FILTER)}
         />
