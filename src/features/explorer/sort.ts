@@ -28,7 +28,7 @@ function cmpOptNum(a: number | null, b: number | null, dir: SortDir): number {
   return dir === "asc" ? a - b : b - a;
 }
 
-function extension(name: string): string {
+export function extension(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
 }

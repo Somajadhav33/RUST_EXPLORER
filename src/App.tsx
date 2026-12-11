@@ -3,6 +3,8 @@ import { AppShell } from "./components/layout/AppShell";
 import { EmptyDirectory } from "./features/explorer/components/EmptyDirectory";
 import { FileList } from "./features/explorer/components/FileList";
 import { useDirectory } from "./features/explorer/hooks/useDirectory";
+import { applyFilter, DEFAULT_FILTER, extensionsOf, type FilterState } from "./features/explorer/filter";
+import { FilterBar } from "./features/explorer/components/FilterBar";
 import { nextSort, sortEntries, type SortState } from "./features/explorer/sort";
 import { openFile } from "./features/explorer/services/explorer";
 import type { FileEntry } from "./features/explorer/types/file";
@@ -15,6 +17,7 @@ function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openError, setOpenError] = useState("");
   const [sort, setSort] = useState<SortState>({ by: "name", dir: "asc" });
+  const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
   const ops = useFileOperations({
     destPath: path,
     selected: [...selected],
@@ -28,6 +31,7 @@ function App() {
 
   useEffect(() => {
     setOpenError("");
+    setFilter(DEFAULT_FILTER);
   }, [path]);
 
   useEffect(() => {
@@ -79,6 +83,8 @@ function App() {
       .catch((e) => setOpenError(String(e)));
   }
 
+  const filtered = applyFilter(entries, filter);
+
   return (
     <AppShell home={home} currentPath={path} onNavigate={load}>
       {status === "ok" && (
@@ -123,12 +129,22 @@ function App() {
           {openError}
         </p>
       )}
+      {status === "ok" && entries.length > 0 && (
+        <FilterBar
+          filter={filter}
+          extensions={extensionsOf(entries)}
+          onChange={setFilter}
+          onReset={() => setFilter(DEFAULT_FILTER)}
+        />
+      )}
       {status === "ok" &&
         (entries.length === 0 ? (
           <EmptyDirectory />
+        ) : filtered.length === 0 ? (
+          <EmptyDirectory message="No items match the current filter." />
         ) : (
           <FileList
-            entries={sortEntries(entries, sort)}
+            entries={sortEntries(filtered, sort)}
             selected={selected}
             renaming={ops.renaming}
             sort={sort}
