@@ -6,8 +6,8 @@ import { useDirectory } from "./features/explorer/hooks/useDirectory";
 import { applyFilter, DEFAULT_FILTER, extensionsOf, type FilterState } from "./features/explorer/filter";
 import { FilterBar } from "./features/explorer/components/FilterBar";
 import { nextSort, sortEntries, type SortState } from "./features/explorer/sort";
-import { openFile } from "./features/explorer/services/explorer";
-import type { FileEntry } from "./features/explorer/types/file";
+import { openFile, searchDirectory } from "./features/explorer/services/explorer";
+import type { FileEntry, SearchResult } from "./features/explorer/types/file";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
@@ -18,6 +18,13 @@ function App() {
   const [openError, setOpenError] = useState("");
   const [sort, setSort] = useState<SortState>({ by: "name", dir: "asc" });
   const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [search, setSearch] = useState<{
+    state: "idle" | "searching" | "done" | "error";
+    result: SearchResult | null;
+    error: string;
+  }>({ state: "idle", result: null, error: "" });
   const ops = useFileOperations({
     destPath: path,
     selected: [...selected],
@@ -33,6 +40,37 @@ function App() {
     setOpenError("");
     setFilter(DEFAULT_FILTER);
   }, [path]);
+
+  // debounce the search input
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) {
+      setAppliedQuery("");
+      return;
+    }
+    const t = setTimeout(() => setAppliedQuery(q), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  // run the search; the cleanup flag stops stale responses from landing
+  useEffect(() => {
+    if (!appliedQuery) {
+      setSearch({ state: "idle", result: null, error: "" });
+      return;
+    }
+    let stale = false;
+    setSearch((s) => ({ ...s, state: "searching" }));
+    searchDirectory(path, appliedQuery)
+      .then((result) => {
+        if (!stale) setSearch({ state: "done", result, error: "" });
+      })
+      .catch((e) => {
+        if (!stale) setSearch({ state: "error", result: null, error: String(e) });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [appliedQuery, path]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -83,7 +121,11 @@ function App() {
       .catch((e) => setOpenError(String(e)));
   }
 
-  const filtered = applyFilter(entries, filter);
+  const searchActive = appliedQuery !== "";
+  const searchDone = searchActive && search.state === "done" && search.result !== null;
+  const results = searchDone ? search.result!.results : null;
+  const source = results ?? entries;
+  const filtered = applyFilter(source, filter);
 
   return (
     <AppShell home={home} currentPath={path} onNavigate={load}>
@@ -97,6 +139,8 @@ function App() {
           renaming={ops.renaming !== null}
           feedback={ops.feedback}
           clipboard={ops.clipboard}
+          searchQuery={query}
+          onSearch={setQuery}
           onCopy={ops.copy}
           onCut={ops.cut}
           onPaste={ops.paste}
@@ -129,16 +173,37 @@ function App() {
           {openError}
         </p>
       )}
-      {status === "ok" && entries.length > 0 && (
+      {status === "ok" && searchActive && search.state === "searching" && (
+        <p className="status" role="status">
+          Searching…
+        </p>
+      )}
+      {status === "ok" && searchActive && search.state === "error" && (
+        <p className="status error" role="alert">
+          {search.error}
+        </p>
+      )}
+      {status === "ok" && searchDone && results && results.length > 0 && (
+        <p className="status" role="status">
+          {filtered.length === results.length
+            ? `${results.length} match${results.length === 1 ? "" : "es"}`
+            : `${filtered.length} of ${results.length} matches`}
+          {search.result!.truncated && " · first 500 shown"}
+          {search.result!.skipped > 0 && " · some folders could not be searched"}
+        </p>
+      )}
+      {status === "ok" && source.length > 0 && (
         <FilterBar
           filter={filter}
-          extensions={extensionsOf(entries, filter)}
+          extensions={extensionsOf(source, filter)}
           onChange={setFilter}
           onReset={() => setFilter(DEFAULT_FILTER)}
         />
       )}
       {status === "ok" &&
-        (entries.length === 0 ? (
+        (searchDone && results && results.length === 0 ? (
+          <EmptyDirectory message={`No matches for “${appliedQuery}”.`} />
+        ) : source.length === 0 ? (
           <EmptyDirectory />
         ) : filtered.length === 0 ? (
           <EmptyDirectory message="No items match the current filter." />

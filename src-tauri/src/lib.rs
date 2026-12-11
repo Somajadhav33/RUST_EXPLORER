@@ -13,7 +13,8 @@ pub fn run() {
             commands::explorer::list_directory,
             commands::explorer::move_items,
             commands::explorer::open_file,
-            commands::explorer::rename_item
+            commands::explorer::rename_item,
+            commands::explorer::search_directory
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

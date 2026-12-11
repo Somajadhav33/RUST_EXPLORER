@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::models::copy_report::{CopyReport, DeleteReport, OpFailure};
-use crate::models::file_entry::FileEntry;
+use crate::models::file_entry::{FileEntry, SearchResult};
 
 /// List the direct children of `path`.
 ///
@@ -48,6 +48,83 @@ pub fn list_directory(path: &Path) -> io::Result<Vec<FileEntry>> {
     });
 
     Ok(entries)
+}
+
+/// Recursively collect entries under `root` whose names contain `query`
+/// (case-insensitive). Stops at `limit` matches (`truncated = true`).
+/// Symlinked directories are never descended into. Unreadable directories
+/// are counted in `skipped`, not fatal.
+pub fn search_directory(root: &Path, query: &str, limit: usize) -> SearchResult {
+    let needle = query.to_lowercase();
+    let mut out = SearchResult {
+        results: Vec::new(),
+        truncated: false,
+        skipped: 0,
+    };
+    let mut stack = vec![root.to_path_buf()];
+
+    'walk: while let Some(dir) = stack.pop() {
+        let read_dir = match fs::read_dir(&dir) {
+            Ok(r) => r,
+            Err(_) => {
+                out.skipped += 1;
+                continue;
+            }
+        };
+        for entry in read_dir {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => {
+                    out.skipped += 1;
+                    continue;
+                }
+            };
+            let path = entry.path();
+            let file_type = match entry.file_type() {
+                Ok(t) => t,
+                Err(_) => {
+                    out.skipped += 1;
+                    continue;
+                }
+            };
+            let name = entry.file_name().to_string_lossy().into_owned();
+
+            if name.to_lowercase().contains(&needle) {
+                if out.results.len() >= limit {
+                    out.truncated = true;
+                    break 'walk;
+                }
+                // same one-level metadata resolution as list_directory
+                let meta = fs::metadata(&path).ok();
+                let (is_directory, size_bytes, modified_at) = match &meta {
+                    Some(m) => (
+                        m.is_dir(),
+                        if m.is_dir() { None } else { Some(m.len()) },
+                        m.modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis() as u64),
+                    ),
+                    None => (false, None, None),
+                };
+                out.results.push(FileEntry {
+                    name,
+                    path: path.clone(),
+                    is_directory,
+                    size_bytes,
+                    modified_at,
+                });
+            }
+
+            // file_type() is lstat-based: symlinked dirs report is_symlink,
+            // never is_dir, so they are not descended into
+            if file_type.is_dir() {
+                stack.push(path);
+            }
+        }
+    }
+
+    out
 }
 
 /// Copy `sources` into `dest`. Never overwrites: in a dry run existing
@@ -310,6 +387,86 @@ mod tests {
         let dir = temp_dir("missing");
         let _ = fs::remove_dir_all(&dir);
         assert!(list_directory(&dir).is_err());
+    }
+
+    #[test]
+    fn search_matches_names_case_insensitively_and_recursively() {
+        let root = temp_dir("search1");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("docs")).unwrap();
+        File::create(root.join("docs/README.md")).unwrap();
+        File::create(root.join("notes.txt")).unwrap();
+        fs::create_dir_all(root.join("sub")).unwrap();
+        File::create(root.join("sub/readme.txt")).unwrap();
+
+        let out = search_directory(&root, "README", 500);
+        let mut names: Vec<String> = out.results.iter().map(|e| e.name.clone()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            vec!["README.md".to_string(), "readme.txt".to_string()]
+        );
+        assert!(!out.truncated);
+        assert_eq!(out.skipped, 0);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn search_matches_folder_names() {
+        let root = temp_dir("search2");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("photos")).unwrap();
+        File::create(root.join("photos/img.jpg")).unwrap();
+
+        let out = search_directory(&root, "photo", 500);
+        assert_eq!(out.results.len(), 1);
+        assert!(out.results[0].is_directory);
+        assert_eq!(out.results[0].name, "photos");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn search_does_not_follow_symlinked_directories() {
+        use std::os::unix::fs::symlink;
+        let root = temp_dir("search3");
+        let outside = temp_dir("search3_outside");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(root.join("inner")).unwrap();
+        File::create(root.join("inner/target.txt")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        File::create(outside.join("target_leak.txt")).unwrap();
+        symlink(&outside, root.join("link")).unwrap();
+
+        let out = search_directory(&root, "target", 500);
+        let names: Vec<&str> = out.results.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["target.txt"]);
+
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn search_stops_at_limit_and_flags_truncation() {
+        let root = temp_dir("search4");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        for i in 0..5 {
+            File::create(root.join(format!("match_{i}.txt"))).unwrap();
+        }
+
+        let out = search_directory(&root, "match", 3);
+        assert_eq!(out.results.len(), 3);
+        assert!(out.truncated);
+
+        let exact = search_directory(&root, "match", 5);
+        assert_eq!(exact.results.len(), 5);
+        assert!(!exact.truncated);
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

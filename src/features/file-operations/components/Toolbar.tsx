@@ -9,6 +9,8 @@ export function Toolbar({
   renaming,
   feedback,
   clipboard,
+  searchQuery,
+  onSearch,
   onCopy,
   onCut,
   onPaste,
@@ -23,6 +25,8 @@ export function Toolbar({
   renaming: boolean;
   feedback: Feedback | null;
   clipboard: Clipboard | null;
+  searchQuery: string;
+  onSearch: (query: string) => void;
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
@@ -65,6 +69,23 @@ export function Toolbar({
           {feedback.text}
         </span>
       )}
+      <div className="search-box">
+        <input
+          type="text"
+          placeholder="Search…"
+          aria-label="Search files"
+          value={searchQuery}
+          onChange={(e) => onSearch(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") onSearch("");
+          }}
+        />
+        {searchQuery && (
+          <button type="button" aria-label="Clear search" onClick={() => onSearch("")}>
+            ×
+          </button>
+        )}
+      </div>
     </div>
   );
 }

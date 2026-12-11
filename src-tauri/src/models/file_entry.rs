@@ -12,3 +12,14 @@ pub struct FileEntry {
     pub size_bytes: Option<u64>,
     pub modified_at: Option<u64>,
 }
+
+/// Recursive filename-search result.
+/// `truncated` = the result limit stopped the walk early; `skipped` = number
+/// of directories that could not be read (partial results).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResult {
+    pub results: Vec<FileEntry>,
+    pub truncated: bool,
+    pub skipped: u32,
+}

@@ -2,8 +2,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::models::copy_report::{CopyReport, DeleteReport};
-use crate::models::file_entry::FileEntry;
+use crate::models::file_entry::{FileEntry, SearchResult};
 use crate::services::filesystem;
+
+/// Predictable cap on search results; the response flags `truncated`
+/// when the walk stopped early.
+const SEARCH_LIMIT: usize = 500;
 
 #[tauri::command]
 pub fn get_home_directory() -> Result<String, String> {
@@ -36,6 +40,24 @@ pub async fn list_directory(path: String) -> Result<Vec<FileEntry>, String> {
         return Err(format!("Not a directory: {}", path.display()));
     }
     filesystem::list_directory(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))
+}
+
+// spawn_blocking so a long recursive walk never runs on the main thread
+#[tauri::command]
+pub async fn search_directory(root: String, query: String) -> Result<SearchResult, String> {
+    let query = query.trim().to_string();
+    if query.is_empty() {
+        return Err("Empty search query".to_string());
+    }
+    let root = PathBuf::from(root);
+    if !root.is_dir() {
+        return Err(format!("Not a directory: {}", root.display()));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        filesystem::search_directory(&root, &query, SEARCH_LIMIT)
+    })
+    .await
+    .map_err(|e| format!("Search failed: {e}"))
 }
 
 // async so recursive copies don't run on the main thread and freeze the UI
