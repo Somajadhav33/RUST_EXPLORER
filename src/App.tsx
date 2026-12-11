@@ -20,6 +20,7 @@ function App() {
   const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
+  const [searchEpoch, setSearchEpoch] = useState(0);
   const [search, setSearch] = useState<{
     state: "idle" | "searching" | "done" | "error";
     result: SearchResult | null;
@@ -28,7 +29,10 @@ function App() {
   const ops = useFileOperations({
     destPath: path,
     selected: [...selected],
-    reload: () => load(path),
+    reload: () => {
+      load(path);
+      setSearchEpoch((n) => n + 1); // file ops can change search results
+    },
   });
 
   // a fresh listing invalidates selection (navigation or refresh)
@@ -70,7 +74,13 @@ function App() {
     return () => {
       stale = true;
     };
-  }, [appliedQuery, path]);
+  }, [appliedQuery, path, searchEpoch]);
+
+  const searchActive = appliedQuery !== "";
+  const searchDone = searchActive && search.state === "done" && search.result !== null;
+  const results = searchDone ? search.result!.results : null;
+  const source = results ?? entries;
+  const filtered = applyFilter(source, filter);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -83,7 +93,7 @@ function App() {
 
       if (mod && key === "a") {
         e.preventDefault();
-        setSelected(new Set(entries.map((x) => x.path)));
+        setSelected(new Set(source.map((x) => x.path)));
       } else if (mod && key === "c") {
         e.preventDefault();
         ops.copy();
@@ -109,7 +119,7 @@ function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [entries, selected, ops]);
+  }, [source, selected, ops]);
 
   function open(entry: FileEntry) {
     if (entry.isDirectory) {
@@ -120,12 +130,6 @@ function App() {
       .then(() => setOpenError(""))
       .catch((e) => setOpenError(String(e)));
   }
-
-  const searchActive = appliedQuery !== "";
-  const searchDone = searchActive && search.state === "done" && search.result !== null;
-  const results = searchDone ? search.result!.results : null;
-  const source = results ?? entries;
-  const filtered = applyFilter(source, filter);
 
   return (
     <AppShell home={home} currentPath={path} onNavigate={load}>
@@ -213,6 +217,7 @@ function App() {
             selected={selected}
             renaming={ops.renaming}
             sort={sort}
+            locationRoot={searchDone ? path : null}
             onChangeSelection={setSelected}
             onOpen={open}
             onSort={(by) => setSort((s) => nextSort(s, by))}

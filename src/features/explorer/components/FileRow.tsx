@@ -29,6 +29,7 @@ export function FileRow({
   entry,
   selected,
   renaming,
+  location,
   onClick,
   onDoubleClick,
   onSubmitRename,
@@ -37,6 +38,7 @@ export function FileRow({
   entry: FileEntry;
   selected: boolean;
   renaming: boolean;
+  location?: string;
   onClick: (e: React.MouseEvent) => void;
   onDoubleClick: () => void;
   onSubmitRename: (newName: string) => void;
@@ -57,6 +59,11 @@ export function FileRow({
       <td>{fileType(entry)}</td>
       <td className="num">{entry.isDirectory ? "—" : formatSize(entry.sizeBytes)}</td>
       <td className="num">{formatDate(entry.modifiedAt)}</td>
+      {location !== undefined && (
+        <td className="location" title={location}>
+          {location}
+        </td>
+      )}
     </tr>
   );
 }

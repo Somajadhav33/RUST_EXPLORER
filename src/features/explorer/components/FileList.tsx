@@ -3,11 +3,18 @@ import type { FileEntry } from "../types/file";
 import type { SortBy, SortState } from "../sort";
 import { FileRow } from "./FileRow";
 
+export function locationOf(path: string, root: string): string {
+  const parent = path.slice(0, path.lastIndexOf("/"));
+  if (parent === root) return ".";
+  return parent.startsWith(root + "/") ? parent.slice(root.length + 1) : parent;
+}
+
 export function FileList({
   entries,
   selected,
   renaming,
   sort,
+  locationRoot,
   onChangeSelection,
   onOpen,
   onSort,
@@ -18,6 +25,7 @@ export function FileList({
   selected: Set<string>;
   renaming: string | null;
   sort: SortState;
+  locationRoot?: string | null;
   onChangeSelection: (next: Set<string>) => void;
   onOpen: (entry: FileEntry) => void;
   onSort: (by: SortBy) => void;
@@ -80,6 +88,7 @@ export function FileList({
           {header("Type", "type")}
           {header("Size", "size")}
           {header("Modified", "modified")}
+          {locationRoot != null && <th>Location</th>}
         </tr>
       </thead>
       <tbody>
@@ -89,6 +98,7 @@ export function FileList({
             entry={entry}
             selected={selected.has(entry.path)}
             renaming={renaming === entry.path}
+            location={locationRoot != null ? locationOf(entry.path, locationRoot) : undefined}
             onClick={(e) => handleClick(entry, e)}
             onDoubleClick={() => onOpen(entry)}
             onSubmitRename={onSubmitRename}

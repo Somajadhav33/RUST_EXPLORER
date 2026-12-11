@@ -259,6 +259,15 @@ body {
   color: #171717;
 }
 
+.file-table td.location {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #737373;
+  font-size: 12px;
+}
+
 .filter-bar button,
 .filter-select {
   padding: 3px 10px;
