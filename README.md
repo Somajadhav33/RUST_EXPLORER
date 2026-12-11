@@ -3,7 +3,7 @@
 A simple, lightweight desktop file manager built with Rust and Tauri 2,
 React and TypeScript.
 
-**Status:** v0.2 complete. See `RUST_EXPLORER_V0.2.md` for the spec.
+**Status:** v0.3 complete. See `RUST_EXPLORER_V0.3.md` for the spec.
 
 ## Requirements
 
@@ -51,7 +51,12 @@ bun run build   # runs tsc + vite build
   offer "Keep both" with automatic `name (1).ext` aliases)
 - Rename (inline, F2) and delete (with confirmation, permanent)
 - Keyboard shortcuts: Ctrl+A/C/X/V, F2, Delete, Escape
-- Loading, empty, in-progress and filesystem error states
+- Recursive filename search under the current directory (debounced,
+  case-insensitive, partial match, result cap with partial-results notice)
+- Sort by name, type, size or modified (ascending/descending, folders first)
+- Filters: all/folders/files, file-type dropdown, show/hide hidden files
+  (dotfiles hidden by default), clear/reset
+- Loading, empty, in-progress, search and filesystem error states
 - Starts in the user's home directory
 
 ## Known limitations
@@ -64,6 +69,10 @@ bun run build   # runs tsc + vite build
 - Sidebar quick links show an error if the folder does not exist
 - Cross-filesystem moves use copy-then-delete (source kept until the
   copy succeeds)
+- Search matches names only (no content search), stops at 500 results
+  and reports unreadable folders as partial; no index or background
+  scanning — a search runs per query
+- Filter/hidden state resets when you navigate to another directory
 
-Out of scope: search, tabs, previews/thumbnails, bookmarks, storage
-analysis, Git integration, AI features.
+Out of scope: tabs, previews/thumbnails, bookmarks, storage analysis,
+Git integration, AI features.
