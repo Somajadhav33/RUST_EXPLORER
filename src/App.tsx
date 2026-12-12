@@ -1,20 +1,28 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { EmptyDirectory } from "./features/explorer/components/EmptyDirectory";
 import { FileList } from "./features/explorer/components/FileList";
-import { useDirectory } from "./features/explorer/hooks/useDirectory";
 import { applyFilter, DEFAULT_FILTER, extensionsOf, type FilterState } from "./features/explorer/filter";
 import { FilterBar } from "./features/explorer/components/FilterBar";
 import { nextSort, sortEntries, type SortState } from "./features/explorer/sort";
-import { openFile, searchDirectory } from "./features/explorer/services/explorer";
+import {
+  getHomeDirectory,
+  listDirectory,
+  openFile,
+  searchDirectory,
+} from "./features/explorer/services/explorer";
 import type { FileEntry, SearchResult } from "./features/explorer/types/file";
+import { TabStrip } from "./features/tabs/components/TabStrip";
+import { makeTab, type TabState } from "./features/tabs/types/tab";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
 
 function App() {
-  const { home, path, entries, status, error, load } = useDirectory();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [home, setHome] = useState("");
+  const [bootError, setBootError] = useState("");
+  const [tabs, setTabs] = useState<TabState[]>([]);
+  const [activeId, setActiveId] = useState("");
   const [openError, setOpenError] = useState("");
   const [sort, setSort] = useState<SortState>({ by: "name", dir: "asc" });
   const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
@@ -26,24 +34,64 @@ function App() {
     result: SearchResult | null;
     error: string;
   }>({ state: "idle", result: null, error: "" });
+
+  const active = tabs.find((t) => t.id === activeId);
+
+  // every async write is tagged with its tab id, so a late response can
+  // never land in a different tab
+  const updateTab = useCallback((id: string, patch: Partial<TabState>) => {
+    setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  }, []);
+
+  const load = useCallback(
+    (id: string, target: string) => {
+      updateTab(id, { status: "loading" });
+      listDirectory(target)
+        .then((list) =>
+          updateTab(id, {
+            path: target,
+            entries: list,
+            status: "ok",
+            error: "",
+            selected: new Set(),
+          }),
+        )
+        .catch((e) => updateTab(id, { status: "error", error: String(e) }));
+    },
+    [updateTab],
+  );
+
+  useEffect(() => {
+    getHomeDirectory()
+      .then((h) => {
+        setHome(h);
+        const tab = makeTab(h);
+        setTabs([tab]);
+        setActiveId(tab.id);
+        load(tab.id, h);
+      })
+      .catch((e) => setBootError(String(e)));
+  }, [load]);
+
   const ops = useFileOperations({
-    destPath: path,
-    selected: [...selected],
+    destPath: active?.path ?? "",
+    selected: active ? [...active.selected] : [],
     reload: () => {
-      load(path);
+      if (!active) return;
+      load(active.id, active.path);
       setSearchEpoch((n) => n + 1); // file ops can change search results
     },
   });
 
-  // a fresh listing invalidates selection (navigation or refresh)
-  useEffect(() => {
-    setSelected(new Set());
-  }, [entries]);
-
+  // a fresh directory invalidates open-error feedback
   useEffect(() => {
     setOpenError("");
+  }, [activeId, active?.path]);
+
+  // v0.3 behavior: filters reset when the directory changes
+  useEffect(() => {
     setFilter(DEFAULT_FILTER);
-  }, [path]);
+  }, [active?.path]);
 
   // debounce the search input
   useEffect(() => {
@@ -58,13 +106,14 @@ function App() {
 
   // run the search; the cleanup flag stops stale responses from landing
   useEffect(() => {
+    if (!active) return;
     if (!appliedQuery) {
       setSearch({ state: "idle", result: null, error: "" });
       return;
     }
     let stale = false;
-    setSearch((s) => ({ ...s, state: "searching" }));
-    searchDirectory(path, appliedQuery)
+    setSearch({ state: "searching", result: null, error: "" });
+    searchDirectory(active.path, appliedQuery)
       .then((result) => {
         if (!stale) setSearch({ state: "done", result, error: "" });
       })
@@ -74,13 +123,33 @@ function App() {
     return () => {
       stale = true;
     };
-  }, [appliedQuery, path, searchEpoch]);
+    // primitive deps: identity changes of `active` on selection clicks
+    // must not restart an in-flight search
+  }, [active?.id, active?.path, appliedQuery, searchEpoch]);
 
-  const searchActive = appliedQuery !== "";
-  const searchDone = searchActive && search.state === "done" && search.result !== null;
-  const results = searchDone ? search.result!.results : null;
-  const source = results ?? entries;
-  const filtered = applyFilter(source, filter);
+  function newTab() {
+    if (!home) return;
+    const tab = makeTab(home);
+    setTabs((ts) => [...ts, tab]);
+    setActiveId(tab.id);
+    load(tab.id, home);
+  }
+
+  function closeTab(id: string) {
+    if (tabs.length === 1) {
+      const tab = makeTab(home);
+      setTabs([tab]);
+      setActiveId(tab.id);
+      load(tab.id, home);
+      return;
+    }
+    const index = tabs.findIndex((t) => t.id === id);
+    const next = tabs.filter((t) => t.id !== id);
+    setTabs(next);
+    if (id === activeId) {
+      setActiveId(next[Math.min(index, next.length - 1)].id);
+    }
+  }
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -91,9 +160,24 @@ function App() {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
-      if (mod && key === "a") {
+      if (mod && key === "t") {
         e.preventDefault();
-        setSelected(new Set(source.map((x) => x.path)));
+        newTab();
+      } else if (mod && key === "w") {
+        e.preventDefault();
+        if (activeId) closeTab(activeId);
+      } else if (mod && key === "tab") {
+        e.preventDefault();
+        const idx = tabs.findIndex((t) => t.id === activeId);
+        if (idx >= 0 && tabs.length > 0) {
+          const next = e.shiftKey
+            ? (idx - 1 + tabs.length) % tabs.length
+            : (idx + 1) % tabs.length;
+          setActiveId(tabs[next].id);
+        }
+      } else if (mod && key === "a") {
+        e.preventDefault();
+        setSelected(new Set((active?.entries ?? []).map((x) => x.path)));
       } else if (mod && key === "c") {
         e.preventDefault();
         ops.copy();
@@ -119,11 +203,16 @@ function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [source, selected, ops]);
+  }, [active, tabs, home, activeId, ops]);
+
+  function setSelected(next: Set<string>) {
+    if (active) updateTab(active.id, { selected: next });
+  }
 
   function open(entry: FileEntry) {
+    if (!active) return;
     if (entry.isDirectory) {
-      load(entry.path);
+      load(active.id, entry.path);
       return;
     }
     openFile(entry.path)
@@ -131,8 +220,34 @@ function App() {
       .catch((e) => setOpenError(String(e)));
   }
 
+  if (!active) {
+    return (
+      <AppShell home={home} currentPath="" onNavigate={() => {}}>
+        <p className={bootError ? "status error" : "status"} role={bootError ? "alert" : undefined}>
+          {bootError || "Loading…"}
+        </p>
+      </AppShell>
+    );
+  }
+
+  const searchActive = appliedQuery !== "";
+  const searchDone = searchActive && search.state === "done" && search.result !== null;
+  const results = searchDone ? search.result!.results : null;
+  const source = results ?? active.entries;
+  const filtered = applyFilter(source, filter);
+  const selected = active.selected;
+  const status = active.status;
+  const error = active.error;
+
   return (
-    <AppShell home={home} currentPath={path} onNavigate={load}>
+    <AppShell home={home} currentPath={active.path} onNavigate={(p) => load(active.id, p)}>
+      <TabStrip
+        tabs={tabs}
+        activeId={activeId}
+        onActivate={setActiveId}
+        onClose={closeTab}
+        onNew={newTab}
+      />
       {status === "ok" && (
         <Toolbar
           canCopy={selected.size > 0}
@@ -217,7 +332,7 @@ function App() {
             selected={selected}
             renaming={ops.renaming}
             sort={sort}
-            locationRoot={searchDone ? path : null}
+            locationRoot={searchDone ? active.path : null}
             onChangeSelection={setSelected}
             onOpen={open}
             onSort={(by) => setSort((s) => nextSort(s, by))}
