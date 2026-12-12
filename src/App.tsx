@@ -15,6 +15,7 @@ import type { FileEntry } from "./features/explorer/types/file";
 import { TabStrip } from "./features/tabs/components/TabStrip";
 import { makeTab, type TabState } from "./features/tabs/types/tab";
 import { useBookmarks } from "./features/bookmarks/hooks/useBookmarks";
+import { useRecents } from "./features/recent-locations/hooks/useRecents";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
@@ -26,6 +27,7 @@ function App() {
   const [activeId, setActiveId] = useState("");
   const [openError, setOpenError] = useState("");
   const bookmarks = useBookmarks();
+  const recents = useRecents();
 
   const active = tabs.find((t) => t.id === activeId);
 
@@ -214,12 +216,20 @@ function App() {
   function open(entry: FileEntry) {
     if (!active) return;
     if (entry.isDirectory) {
-      load(active.id, entry.path);
+      navigate(entry.path);
       return;
     }
     openFile(entry.path)
       .then(() => setOpenError(""))
       .catch((e) => setOpenError(String(e)));
+  }
+
+  // explicit navigation = load + history record; reloads/new tabs skip
+  // the record (they are not navigation events)
+  function navigate(path: string) {
+    if (!active) return;
+    load(active.id, path);
+    recents.record(path);
   }
 
   if (!active) {
@@ -232,6 +242,9 @@ function App() {
         bookmarkUnavailable={bookmarks.unavailable}
         onAddBookmark={() => {}}
         onRemoveBookmark={bookmarks.remove}
+        recents={recents.recents}
+        recentsUnavailable={recents.unavailable}
+        onClearRecents={recents.clear}
       >
         <p className={bootError ? "status error" : "status"} role={bootError ? "alert" : undefined}>
           {bootError || "Loading…"}
@@ -253,11 +266,14 @@ function App() {
     <AppShell
       home={home}
       currentPath={active.path}
-      onNavigate={(p) => load(active.id, p)}
+      onNavigate={navigate}
       bookmarks={bookmarks.bookmarks}
       bookmarkUnavailable={bookmarks.unavailable}
       onAddBookmark={() => bookmarks.add(active.path)}
       onRemoveBookmark={bookmarks.remove}
+      recents={recents.recents}
+      recentsUnavailable={recents.unavailable}
+      onClearRecents={recents.clear}
     >
       <TabStrip
         tabs={tabs}

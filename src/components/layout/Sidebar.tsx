@@ -13,6 +13,9 @@ export function Sidebar({
   bookmarkUnavailable,
   onAddBookmark,
   onRemoveBookmark,
+  recents,
+  recentsUnavailable,
+  onClearRecents,
 }: {
   home: string;
   onNavigate: (path: string) => void;
@@ -21,6 +24,9 @@ export function Sidebar({
   bookmarkUnavailable: Set<string>;
   onAddBookmark: () => void;
   onRemoveBookmark: (path: string) => void;
+  recents: string[];
+  recentsUnavailable: Set<string>;
+  onClearRecents: () => void;
 }) {
   const canAdd = currentPath !== "" && !bookmarks.includes(currentPath);
   return (
@@ -77,6 +83,36 @@ export function Sidebar({
                 onClick={() => onRemoveBookmark(b)}
               >
                 ×
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <h2>
+        Recent{" "}
+        <button
+          type="button"
+          className="sidebar-action"
+          disabled={recents.length === 0}
+          onClick={onClearRecents}
+          title="Clear history"
+        >
+          Clear
+        </button>
+      </h2>
+      <ul>
+        {recents.length === 0 && <li className="sidebar-empty">No history yet</li>}
+        {recents.map((r) => {
+          const isUnavailable = recentsUnavailable.has(r);
+          return (
+            <li key={r} className={isUnavailable ? "unavailable" : undefined}>
+              <button
+                type="button"
+                className="sidebar-link"
+                title={isUnavailable ? `Unavailable: ${r}` : r}
+                onClick={() => onNavigate(r)}
+              >
+                {basename(r)}
               </button>
             </li>
           );

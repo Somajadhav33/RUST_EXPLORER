@@ -21,6 +21,10 @@ fn bookmarks_path() -> Option<PathBuf> {
     app_data_dir().map(|d| d.join("bookmarks.json"))
 }
 
+fn recents_path() -> Option<PathBuf> {
+    app_data_dir().map(|d| d.join("recents.json"))
+}
+
 /// POSIX-only app: only absolute, sane paths are persisted.
 fn sanitize(paths: Vec<String>) -> Vec<String> {
     paths
@@ -65,6 +69,15 @@ pub fn save_bookmarks(paths: Vec<String>) -> Result<(), String> {
 /// Availability check for display only; `is_dir` follows symlinks.
 pub fn validate_paths(paths: &[String]) -> Vec<bool> {
     paths.iter().map(|p| PathBuf::from(p).is_dir()).collect()
+}
+
+pub fn load_recents() -> Vec<String> {
+    recents_path().map(|p| read_paths(&p)).unwrap_or_default()
+}
+
+pub fn save_recents(paths: Vec<String>) -> Result<(), String> {
+    let path = recents_path().ok_or_else(|| "No application data directory".to_string())?;
+    write_paths(&path, sanitize(paths))
 }
 
 #[cfg(test)]

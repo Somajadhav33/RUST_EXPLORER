@@ -10,6 +10,9 @@ export function AppShell({
   bookmarkUnavailable,
   onAddBookmark,
   onRemoveBookmark,
+  recents,
+  recentsUnavailable,
+  onClearRecents,
   children,
 }: {
   home: string;
@@ -19,6 +22,9 @@ export function AppShell({
   bookmarkUnavailable: Set<string>;
   onAddBookmark: () => void;
   onRemoveBookmark: (path: string) => void;
+  recents: string[];
+  recentsUnavailable: Set<string>;
+  onClearRecents: () => void;
   children: ReactNode;
 }) {
   return (
@@ -36,6 +42,9 @@ export function AppShell({
           bookmarkUnavailable={bookmarkUnavailable}
           onAddBookmark={onAddBookmark}
           onRemoveBookmark={onRemoveBookmark}
+          recents={recents}
+          recentsUnavailable={recentsUnavailable}
+          onClearRecents={onClearRecents}
         />
         <main className="content">{children}</main>
       </div>

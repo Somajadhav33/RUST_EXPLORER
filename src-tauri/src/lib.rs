@@ -17,7 +17,9 @@ pub fn run() {
             commands::explorer::search_directory,
             commands::workspace::load_bookmarks,
             commands::workspace::save_bookmarks,
-            commands::workspace::validate_paths
+            commands::workspace::validate_paths,
+            commands::workspace::load_recents,
+            commands::workspace::save_recents
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
