@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { EmptyDirectory } from "./features/explorer/components/EmptyDirectory";
 import { FileList } from "./features/explorer/components/FileList";
-import { applyFilter, DEFAULT_FILTER, extensionsOf, type FilterState } from "./features/explorer/filter";
+import { applyFilter, DEFAULT_FILTER, extensionsOf } from "./features/explorer/filter";
 import { FilterBar } from "./features/explorer/components/FilterBar";
-import { nextSort, sortEntries, type SortState } from "./features/explorer/sort";
+import { nextSort, sortEntries } from "./features/explorer/sort";
 import {
   getHomeDirectory,
   listDirectory,
   openFile,
   searchDirectory,
 } from "./features/explorer/services/explorer";
-import type { FileEntry, SearchResult } from "./features/explorer/types/file";
+import type { FileEntry } from "./features/explorer/types/file";
 import { TabStrip } from "./features/tabs/components/TabStrip";
 import { makeTab, type TabState } from "./features/tabs/types/tab";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
@@ -24,37 +24,35 @@ function App() {
   const [tabs, setTabs] = useState<TabState[]>([]);
   const [activeId, setActiveId] = useState("");
   const [openError, setOpenError] = useState("");
-  const [sort, setSort] = useState<SortState>({ by: "name", dir: "asc" });
-  const [filter, setFilter] = useState<FilterState>(DEFAULT_FILTER);
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [searchEpoch, setSearchEpoch] = useState(0);
-  const [search, setSearch] = useState<{
-    state: "idle" | "searching" | "done" | "error";
-    result: SearchResult | null;
-    error: string;
-  }>({ state: "idle", result: null, error: "" });
 
   const active = tabs.find((t) => t.id === activeId);
 
   // every async write is tagged with its tab id, so a late response can
   // never land in a different tab
-  const updateTab = useCallback((id: string, patch: Partial<TabState>) => {
-    setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-  }, []);
+  const updateTab = useCallback(
+    (id: string, patch: Partial<TabState> | ((t: TabState) => Partial<TabState>)) => {
+      setTabs((ts) =>
+        ts.map((t) => (t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t)),
+      );
+    },
+    [],
+  );
 
   const load = useCallback(
     (id: string, target: string) => {
       updateTab(id, { status: "loading" });
       listDirectory(target)
         .then((list) =>
-          updateTab(id, {
+          updateTab(id, (t) => ({
             path: target,
             entries: list,
             status: "ok",
             error: "",
             selected: new Set(),
-          }),
+            // v0.3 behavior: filters reset when the directory changes,
+            // but survive tab switches and in-tab reloads
+            ...(t.path === target ? {} : { filter: DEFAULT_FILTER }),
+          })),
         )
         .catch((e) => updateTab(id, { status: "error", error: String(e) }));
     },
@@ -79,7 +77,7 @@ function App() {
     reload: () => {
       if (!active) return;
       load(active.id, active.path);
-      setSearchEpoch((n) => n + 1); // file ops can change search results
+      updateTab(active.id, (t) => ({ searchEpoch: t.searchEpoch + 1 }));
     },
   });
 
@@ -88,44 +86,46 @@ function App() {
     setOpenError("");
   }, [activeId, active?.path]);
 
-  // v0.3 behavior: filters reset when the directory changes
-  useEffect(() => {
-    setFilter(DEFAULT_FILTER);
-  }, [active?.path]);
-
-  // debounce the search input
-  useEffect(() => {
-    const q = query.trim();
-    if (!q) {
-      setAppliedQuery("");
-      return;
-    }
-    const t = setTimeout(() => setAppliedQuery(q), 250);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  // run the search; the cleanup flag stops stale responses from landing
+  // debounce the active tab's search input
   useEffect(() => {
     if (!active) return;
-    if (!appliedQuery) {
-      setSearch({ state: "idle", result: null, error: "" });
+    const id = active.id;
+    const q = active.query.trim();
+    if (!q) {
+      if (active.appliedQuery !== "") updateTab(id, { appliedQuery: "" });
+      return;
+    }
+    const t = setTimeout(() => updateTab(id, { appliedQuery: q }), 250);
+    return () => clearTimeout(t);
+    // primitive deps: other updates to `active` (selection clicks) must
+    // not restart the debounce
+  }, [active?.id, active?.query, updateTab]);
+
+  // run the active tab's search; the cleanup flag stops superseded
+  // responses from landing, and updateTab(id) keeps responses out of
+  // other tabs entirely
+  useEffect(() => {
+    if (!active) return;
+    const id = active.id;
+    if (!active.appliedQuery) {
+      updateTab(id, (t) =>
+        t.search.state === "idle" ? {} : { search: { state: "idle", result: null, error: "" } },
+      );
       return;
     }
     let stale = false;
-    setSearch({ state: "searching", result: null, error: "" });
-    searchDirectory(active.path, appliedQuery)
+    updateTab(id, { search: { state: "searching", result: null, error: "" } });
+    searchDirectory(active.path, active.appliedQuery)
       .then((result) => {
-        if (!stale) setSearch({ state: "done", result, error: "" });
+        if (!stale) updateTab(id, { search: { state: "done", result, error: "" } });
       })
       .catch((e) => {
-        if (!stale) setSearch({ state: "error", result: null, error: String(e) });
+        if (!stale) updateTab(id, { search: { state: "error", result: null, error: String(e) } });
       });
     return () => {
       stale = true;
     };
-    // primitive deps: identity changes of `active` on selection clicks
-    // must not restart an in-flight search
-  }, [active?.id, active?.path, appliedQuery, searchEpoch]);
+  }, [active?.id, active?.path, active?.appliedQuery, active?.searchEpoch, updateTab]);
 
   function newTab() {
     if (!home) return;
@@ -187,10 +187,10 @@ function App() {
       } else if (mod && key === "v") {
         e.preventDefault();
         ops.paste();
-      } else if (e.key === "F2" && selected.size === 1 && !ops.busy) {
+      } else if (e.key === "F2" && active?.selected.size === 1 && !ops.busy) {
         e.preventDefault();
         ops.startRename();
-      } else if (e.key === "Delete" && selected.size > 0 && !ops.busy) {
+      } else if (e.key === "Delete" && (active?.selected.size ?? 0) > 0 && !ops.busy) {
         e.preventDefault();
         ops.startDelete();
       } else if (e.key === "Escape") {
@@ -203,7 +203,7 @@ function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, tabs, home, activeId, ops]);
+  }, [active, tabs, home, activeId, ops, updateTab]);
 
   function setSelected(next: Set<string>) {
     if (active) updateTab(active.id, { selected: next });
@@ -230,11 +230,11 @@ function App() {
     );
   }
 
-  const searchActive = appliedQuery !== "";
-  const searchDone = searchActive && search.state === "done" && search.result !== null;
-  const results = searchDone ? search.result!.results : null;
+  const searchActive = active.appliedQuery !== "";
+  const searchDone = searchActive && active.search.state === "done" && active.search.result !== null;
+  const results = searchDone ? active.search.result!.results : null;
   const source = results ?? active.entries;
-  const filtered = applyFilter(source, filter);
+  const filtered = applyFilter(source, active.filter);
   const selected = active.selected;
   const status = active.status;
   const error = active.error;
@@ -258,8 +258,8 @@ function App() {
           renaming={ops.renaming !== null}
           feedback={ops.feedback}
           clipboard={ops.clipboard}
-          searchQuery={query}
-          onSearch={setQuery}
+          searchQuery={active.query}
+          onSearch={(q) => updateTab(active.id, { query: q })}
           onCopy={ops.copy}
           onCut={ops.cut}
           onPaste={ops.paste}
@@ -292,14 +292,14 @@ function App() {
           {openError}
         </p>
       )}
-      {status === "ok" && searchActive && search.state === "searching" && (
+      {status === "ok" && searchActive && active.search.state === "searching" && (
         <p className="status" role="status">
           Searching…
         </p>
       )}
-      {status === "ok" && searchActive && search.state === "error" && (
+      {status === "ok" && searchActive && active.search.state === "error" && (
         <p className="status error" role="alert">
-          {search.error}
+          {active.search.error}
         </p>
       )}
       {status === "ok" && searchDone && results && results.length > 0 && (
@@ -307,35 +307,35 @@ function App() {
           {filtered.length === results.length
             ? `${results.length} match${results.length === 1 ? "" : "es"}`
             : `${filtered.length} of ${results.length} matches`}
-          {search.result!.truncated && " · first 500 shown"}
-          {search.result!.skipped > 0 && " · some folders could not be searched"}
+          {active.search.result!.truncated && " · first 500 shown"}
+          {active.search.result!.skipped > 0 && " · some folders could not be searched"}
         </p>
       )}
       {status === "ok" && source.length > 0 && (
         <FilterBar
-          filter={filter}
-          extensions={extensionsOf(source, filter)}
-          onChange={setFilter}
-          onReset={() => setFilter(DEFAULT_FILTER)}
+          filter={active.filter}
+          extensions={extensionsOf(source, active.filter)}
+          onChange={(f) => updateTab(active.id, { filter: f })}
+          onReset={() => updateTab(active.id, { filter: DEFAULT_FILTER })}
         />
       )}
       {status === "ok" &&
         (searchDone && results && results.length === 0 ? (
-          <EmptyDirectory message={`No matches for “${appliedQuery}”.`} />
+          <EmptyDirectory message={`No matches for “${active.appliedQuery}”.`} />
         ) : source.length === 0 ? (
           <EmptyDirectory />
         ) : filtered.length === 0 ? (
           <EmptyDirectory message="No items match the current filter." />
         ) : (
           <FileList
-            entries={sortEntries(filtered, sort)}
+            entries={sortEntries(filtered, active.sort)}
             selected={selected}
             renaming={ops.renaming}
-            sort={sort}
+            sort={active.sort}
             locationRoot={searchDone ? active.path : null}
             onChangeSelection={setSelected}
             onOpen={open}
-            onSort={(by) => setSort((s) => nextSort(s, by))}
+            onSort={(by) => updateTab(active.id, (t) => ({ sort: nextSort(t.sort, by) }))}
             onSubmitRename={ops.completeRename}
             onCancelRename={ops.cancelRename}
           />
