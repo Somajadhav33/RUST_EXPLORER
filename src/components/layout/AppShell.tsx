@@ -6,11 +6,19 @@ export function AppShell({
   home,
   currentPath,
   onNavigate,
+  bookmarks,
+  bookmarkUnavailable,
+  onAddBookmark,
+  onRemoveBookmark,
   children,
 }: {
   home: string;
   currentPath: string;
   onNavigate: (path: string) => void;
+  bookmarks: string[];
+  bookmarkUnavailable: Set<string>;
+  onAddBookmark: () => void;
+  onRemoveBookmark: (path: string) => void;
   children: ReactNode;
 }) {
   return (
@@ -20,7 +28,15 @@ export function AppShell({
         <Breadcrumbs path={currentPath} onNavigate={onNavigate} />
       </header>
       <div className="shell-body">
-        <Sidebar home={home} onNavigate={onNavigate} />
+        <Sidebar
+          home={home}
+          onNavigate={onNavigate}
+          currentPath={currentPath}
+          bookmarks={bookmarks}
+          bookmarkUnavailable={bookmarkUnavailable}
+          onAddBookmark={onAddBookmark}
+          onRemoveBookmark={onRemoveBookmark}
+        />
         <main className="content">{children}</main>
       </div>
     </div>

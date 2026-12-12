@@ -1,29 +1,86 @@
 const PLACES = ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"];
 
+function basename(p: string): string {
+  const i = p.lastIndexOf("/");
+  return i >= 0 ? p.slice(i + 1) : p;
+}
+
 export function Sidebar({
   home,
   onNavigate,
+  currentPath,
+  bookmarks,
+  bookmarkUnavailable,
+  onAddBookmark,
+  onRemoveBookmark,
 }: {
   home: string;
   onNavigate: (path: string) => void;
+  currentPath: string;
+  bookmarks: string[];
+  bookmarkUnavailable: Set<string>;
+  onAddBookmark: () => void;
+  onRemoveBookmark: (path: string) => void;
 }) {
-  if (!home) return <nav className="sidebar" aria-label="Places" />;
+  const canAdd = currentPath !== "" && !bookmarks.includes(currentPath);
   return (
-    <nav className="sidebar" aria-label="Places">
-      <h2>Places</h2>
+    <nav className="sidebar" aria-label="Places and bookmarks">
+      {home && (
+        <>
+          <h2>Places</h2>
+          <ul>
+            <li>
+              <button type="button" onClick={() => onNavigate(home)}>
+                Home
+              </button>
+            </li>
+            {PLACES.map((place) => (
+              <li key={place}>
+                <button type="button" onClick={() => onNavigate(`${home}/${place}`)}>
+                  {place}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <h2>
+        Bookmarks{" "}
+        <button
+          type="button"
+          className="sidebar-action"
+          disabled={!canAdd}
+          onClick={onAddBookmark}
+          title={canAdd ? `Bookmark ${currentPath}` : "Current folder already bookmarked"}
+        >
+          +
+        </button>
+      </h2>
       <ul>
-        <li>
-          <button type="button" onClick={() => onNavigate(home)}>
-            Home
-          </button>
-        </li>
-        {PLACES.map((place) => (
-          <li key={place}>
-            <button type="button" onClick={() => onNavigate(`${home}/${place}`)}>
-              {place}
-            </button>
-          </li>
-        ))}
+        {bookmarks.length === 0 && <li className="sidebar-empty">No bookmarks yet</li>}
+        {bookmarks.map((b) => {
+          const isUnavailable = bookmarkUnavailable.has(b);
+          return (
+            <li key={b} className={isUnavailable ? "unavailable" : undefined}>
+              <button
+                type="button"
+                className="sidebar-link"
+                title={isUnavailable ? `Unavailable: ${b}` : b}
+                onClick={() => onNavigate(b)}
+              >
+                {basename(b)}
+              </button>
+              <button
+                type="button"
+                className="sidebar-remove"
+                aria-label={`Remove bookmark ${basename(b)}`}
+                onClick={() => onRemoveBookmark(b)}
+              >
+                ×
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </nav>
   );

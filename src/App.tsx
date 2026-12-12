@@ -14,6 +14,7 @@ import {
 import type { FileEntry } from "./features/explorer/types/file";
 import { TabStrip } from "./features/tabs/components/TabStrip";
 import { makeTab, type TabState } from "./features/tabs/types/tab";
+import { useBookmarks } from "./features/bookmarks/hooks/useBookmarks";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
 import "./App.css";
@@ -24,6 +25,7 @@ function App() {
   const [tabs, setTabs] = useState<TabState[]>([]);
   const [activeId, setActiveId] = useState("");
   const [openError, setOpenError] = useState("");
+  const bookmarks = useBookmarks();
 
   const active = tabs.find((t) => t.id === activeId);
 
@@ -222,7 +224,15 @@ function App() {
 
   if (!active) {
     return (
-      <AppShell home={home} currentPath="" onNavigate={() => {}}>
+      <AppShell
+        home={home}
+        currentPath=""
+        onNavigate={() => {}}
+        bookmarks={bookmarks.bookmarks}
+        bookmarkUnavailable={bookmarks.unavailable}
+        onAddBookmark={() => {}}
+        onRemoveBookmark={bookmarks.remove}
+      >
         <p className={bootError ? "status error" : "status"} role={bootError ? "alert" : undefined}>
           {bootError || "Loading…"}
         </p>
@@ -240,7 +250,15 @@ function App() {
   const error = active.error;
 
   return (
-    <AppShell home={home} currentPath={active.path} onNavigate={(p) => load(active.id, p)}>
+    <AppShell
+      home={home}
+      currentPath={active.path}
+      onNavigate={(p) => load(active.id, p)}
+      bookmarks={bookmarks.bookmarks}
+      bookmarkUnavailable={bookmarks.unavailable}
+      onAddBookmark={() => bookmarks.add(active.path)}
+      onRemoveBookmark={bookmarks.remove}
+    >
       <TabStrip
         tabs={tabs}
         activeId={activeId}
