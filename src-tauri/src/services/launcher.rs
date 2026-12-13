@@ -24,8 +24,8 @@ fn args_konsole(dir: &Path) -> Vec<OsString> {
     vec!["-p".into(), workdir]
 }
 
-fn args_file(file: &Path) -> Vec<OsString> {
-    vec![file.as_os_str().into()]
+fn args_path(path: &Path) -> Vec<OsString> {
+    vec![path.as_os_str().into()]
 }
 
 type Launcher = (&'static str, fn(&Path) -> Vec<OsString>);
@@ -47,16 +47,18 @@ const TERMINALS: &[Launcher] = &[
     ("xterm", args_none),
 ];
 
-/// Known editors: (executable, args). `editor` is the generic
-/// update-alternatives command. No silent xdg-open fallback — if none
-/// is installed the caller gets a clear error instead.
+/// Known editors: (executable, args). Opens the current directory as
+/// a workspace. VSCodium (`codium`) is the initial target; `editor` is
+/// the generic update-alternatives command. No silent xdg-open
+/// fallback — if none is installed the caller gets a clear error.
 const EDITORS: &[Launcher] = &[
-    ("code", args_file),
-    ("cursor", args_file),
-    ("zed", args_file),
-    ("subl", args_file),
-    ("sublime_text", args_file),
-    ("editor", args_file),
+    ("codium", args_path),
+    ("code", args_path),
+    ("cursor", args_path),
+    ("zed", args_path),
+    ("subl", args_path),
+    ("sublime_text", args_path),
+    ("editor", args_path),
 ];
 
 pub fn open_terminal(dir: &Path) -> Result<(), String> {
@@ -72,9 +74,9 @@ fn open_terminal_with(
     if !dir.is_dir() {
         return Err(format!("Not a directory: {}", dir.display()));
     }
-    spawn_first(terminals, dir, dir, path_dirs).map_err(|()| {
+    spawn_first(terminals, dir, dir, path_dirs).map_err(|detail| {
         format!(
-            "No supported terminal found (tried: {}). Install a terminal emulator.",
+            "No supported terminal found (tried: {}). Install a terminal emulator. ({detail})",
             tried_names(terminals)
         )
     })
@@ -85,19 +87,13 @@ pub fn open_editor(file: &Path) -> Result<(), String> {
     open_editor_with(file, EDITORS, &path_dirs)
 }
 
-fn open_editor_with(
-    file: &Path,
-    editors: &[Launcher],
-    path_dirs: &[PathBuf],
-) -> Result<(), String> {
-    if !file.is_file() {
-        return Err(format!("Not a file: {}", file.display()));
+fn open_editor_with(dir: &Path, editors: &[Launcher], path_dirs: &[PathBuf]) -> Result<(), String> {
+    if !dir.is_dir() {
+        return Err(format!("Not a directory: {}", dir.display()));
     }
-    // directory context: run the editor from the file's own folder
-    let cwd = file.parent().unwrap_or(Path::new("."));
-    spawn_first(editors, file, cwd, path_dirs).map_err(|()| {
+    spawn_first(editors, dir, dir, path_dirs).map_err(|detail| {
         format!(
-            "No supported editor found (tried: {}). Install an editor.",
+            "No supported editor found (tried: {}). Install an editor. ({detail})",
             tried_names(editors)
         )
     })
@@ -119,27 +115,47 @@ fn spawn_first(
     target: &Path,
     cwd: &Path,
     path_dirs: &[PathBuf],
-) -> Result<(), ()> {
+) -> Result<(), String> {
+    let mut detail = String::new();
     for (bin, args_for) in table {
         let Some(exe) = find_in_path(bin, path_dirs) else {
+            detail = format!("{bin}: not found in search path");
             continue;
         };
-        if let Ok(mut child) = Command::new(&exe)
-            .args(args_for(target))
-            .current_dir(cwd)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            thread::spawn(move || {
-                let _ = child.wait();
-            });
-            return Ok(());
+        match spawn_launch(&exe, args_for(target), cwd) {
+            Ok(mut child) => {
+                thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(e) => detail = format!("{bin}: {e}"),
         }
-        // launch failed (stale PATH entry, wrong arch): try the next one
     }
-    Err(())
+    Err(detail)
+}
+
+/// Spawn an already-discovered executable with an explicit argument
+/// list. ETXTBSY (file momentarily open for write elsewhere) is
+/// transient: retry once after a short pause.
+fn spawn_launch(
+    exe: &Path,
+    args: Vec<OsString>,
+    cwd: &Path,
+) -> std::io::Result<std::process::Child> {
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    match cmd.spawn() {
+        Err(e) if e.raw_os_error() == Some(26) => {
+            thread::sleep(std::time::Duration::from_millis(50));
+            cmd.spawn()
+        }
+        other => other,
+    }
 }
 
 /// Locate `name` in the given search directories; must be a file with
@@ -244,14 +260,19 @@ mod tests {
         let terminals: &[Launcher] = &[("faketerm", args_none)];
         open_terminal_with(&target, terminals, &[bin.clone()]).unwrap();
 
-        // the child is reaped on its own thread: poll briefly for output
-        for _ in 0..50 {
-            if record.exists() {
+        // the shell truncates the file before writing: poll for content
+        let mut got = String::new();
+        for _ in 0..100 {
+            got = fs::read_to_string(&record).unwrap_or_default();
+            if !got.is_empty() {
                 break;
             }
-            thread::sleep(std::time::Duration::from_millis(20));
+            thread::sleep(std::time::Duration::from_millis(50));
         }
-        let got = fs::read_to_string(&record).unwrap_or_default();
+        assert!(
+            !got.is_empty(),
+            "terminal did not record its working directory in time"
+        );
         assert_eq!(got.trim(), target.to_string_lossy());
 
         let _ = fs::remove_dir_all(&bin);
@@ -260,29 +281,26 @@ mod tests {
     }
 
     #[test]
-    fn missing_file_is_a_clear_error() {
-        let result = open_editor_with(Path::new("/no/such/file.rs"), &[], &[]);
-        assert!(result.unwrap_err().contains("Not a file"));
+    fn missing_directory_for_editor_is_a_clear_error() {
+        let result = open_editor_with(Path::new("/definitely/not/here"), &[], &[]);
+        assert!(result.unwrap_err().contains("Not a directory"));
     }
 
     #[test]
     fn no_editors_available_is_a_clear_error_not_a_default_open() {
-        let file = temp_dir("editor_target").join("a.rs");
-        fs::write(&file, "fn main() {}").unwrap();
-        let err = open_editor_with(&file, EDITORS, &[]).unwrap_err();
+        let dir = temp_dir("editor_target");
+        let err = open_editor_with(&dir, EDITORS, &[]).unwrap_err();
         assert!(err.contains("No supported editor found"));
-        assert!(err.contains("code"));
-        let _ = fs::remove_dir_all(file.parent().unwrap());
+        assert!(err.contains("codium"));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn launches_editor_with_file_and_parent_directory_context() {
+    fn launches_editor_with_the_current_directory() {
         let bin = temp_dir("fakebin_editor");
-        let workspace = temp_dir("my project dir"); // spaces on purpose
+        let target = temp_dir("my project dir"); // spaces on purpose
         let out = temp_dir("out_editor");
         let record = out.join("args.txt");
-        let file = workspace.join("my file.rs");
-        fs::write(&file, "fn main() {}\n").unwrap();
         // record argv[1] and the working directory the editor received
         let script = format!(
             "#!/bin/sh\n{{ printf '%s\\n' \"$1\"; pwd; }} > '{}'\n",
@@ -290,22 +308,28 @@ mod tests {
         );
         make_exec(&bin, "fakeeditor", &script);
 
-        let editors: &[Launcher] = &[("fakeeditor", args_file)];
-        open_editor_with(&file, editors, &[bin.clone()]).unwrap();
+        let editors: &[Launcher] = &[("fakeeditor", args_path)];
+        open_editor_with(&target, editors, &[bin.clone()]).unwrap();
 
-        for _ in 0..50 {
-            if record.exists() {
+        // the shell truncates the file before writing: poll for content
+        let mut lines = String::new();
+        for _ in 0..100 {
+            lines = fs::read_to_string(&record).unwrap_or_default();
+            if lines.lines().count() >= 2 {
                 break;
             }
-            thread::sleep(std::time::Duration::from_millis(20));
+            thread::sleep(std::time::Duration::from_millis(50));
         }
-        let lines = fs::read_to_string(&record).unwrap_or_default();
+        assert!(
+            lines.lines().count() >= 2,
+            "editor did not record its arguments in time"
+        );
         let mut it = lines.lines();
-        assert_eq!(it.next(), Some(file.to_string_lossy().as_ref()));
-        assert_eq!(it.next(), Some(workspace.to_string_lossy().as_ref()));
+        assert_eq!(it.next(), Some(target.to_string_lossy().as_ref()));
+        assert_eq!(it.next(), Some(target.to_string_lossy().as_ref()));
 
         let _ = fs::remove_dir_all(&bin);
-        let _ = fs::remove_dir_all(&workspace);
+        let _ = fs::remove_dir_all(&target);
         let _ = fs::remove_dir_all(&out);
     }
 }

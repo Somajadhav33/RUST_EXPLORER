@@ -13,9 +13,9 @@ pub async fn open_in_terminal(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_in_editor(path: String) -> Result<(), String> {
-    let file = PathBuf::from(path);
-    if !file.is_file() {
-        return Err(format!("Not a file: {}", file.display()));
+    let dir = PathBuf::from(path);
+    if !dir.is_dir() {
+        return Err(format!("Not a directory: {}", dir.display()));
     }
-    launcher::open_editor(&file)
+    launcher::open_editor(&dir)
 }
