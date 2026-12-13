@@ -22,7 +22,8 @@ pub fn run() {
             commands::workspace::save_recents,
             commands::developer::detect_repository,
             commands::developer::git_status,
-            commands::project::detect_project_types
+            commands::project::detect_project_types,
+            commands::launch::open_in_terminal
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
