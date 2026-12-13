@@ -67,8 +67,13 @@ pub fn save_bookmarks(paths: Vec<String>) -> Result<(), String> {
 }
 
 /// Availability check for display only; `is_dir` follows symlinks.
+/// Input is untrusted (webview-invokable): cap the batch.
 pub fn validate_paths(paths: &[String]) -> Vec<bool> {
-    paths.iter().map(|p| PathBuf::from(p).is_dir()).collect()
+    paths
+        .iter()
+        .take(MAX_PATHS)
+        .map(|p| PathBuf::from(p).is_dir())
+        .collect()
 }
 
 pub fn load_recents() -> Vec<String> {
@@ -123,6 +128,16 @@ mod tests {
         assert_eq!(out[0], "/ok");
         assert!(!out.contains(&"relative".to_string()));
         assert_eq!(out.len(), MAX_PATHS);
+    }
+
+    #[test]
+    fn write_failure_is_an_error_not_a_panic() {
+        let blocker = temp_file("blocker");
+        fs::write(&blocker, b"x").unwrap();
+        // parent path is a file → create_dir_all fails → Err, no panic
+        let path = blocker.join("bookmarks.json");
+        assert!(write_paths(&path, Vec::new()).is_err());
+        let _ = fs::remove_file(&blocker);
     }
 
     #[test]

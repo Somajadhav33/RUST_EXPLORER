@@ -33,6 +33,9 @@ export function useRecents() {
 
   // most-recent-first; already at the top means nothing to do (also
   // prevents consecutive duplicates); capped at LIMIT
+  // ponytail: record() reads recents from the render closure — safe for
+  // one navigate() per event; switch to a functional update if code ever
+  // batches two navigations in a single handler
   function record(path: string) {
     if (!path || recents[0] === path) return;
     const next = [path, ...recents.filter((p) => p !== path)].slice(0, LIMIT);
