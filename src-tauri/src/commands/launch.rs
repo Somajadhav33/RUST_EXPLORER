@@ -10,3 +10,12 @@ pub async fn open_in_terminal(path: String) -> Result<(), String> {
     }
     launcher::open_terminal(&dir)
 }
+
+#[tauri::command]
+pub async fn open_in_editor(path: String) -> Result<(), String> {
+    let file = PathBuf::from(path);
+    if !file.is_file() {
+        return Err(format!("Not a file: {}", file.display()));
+    }
+    launcher::open_editor(&file)
+}
