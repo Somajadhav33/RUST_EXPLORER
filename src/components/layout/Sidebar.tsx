@@ -1,3 +1,5 @@
+import { DeveloperSection } from "../../features/developer/components/DeveloperSection";
+
 const PLACES = ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"];
 
 function basename(p: string): string {
@@ -118,6 +120,7 @@ export function Sidebar({
           );
         })}
       </ul>
+      <DeveloperSection path={currentPath} home={home} />
     </nav>
   );
 }
