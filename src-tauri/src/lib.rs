@@ -19,7 +19,8 @@ pub fn run() {
             commands::workspace::save_bookmarks,
             commands::workspace::validate_paths,
             commands::workspace::load_recents,
-            commands::workspace::save_recents
+            commands::workspace::save_recents,
+            commands::developer::detect_repository
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
