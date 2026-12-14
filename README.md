@@ -3,7 +3,7 @@
 A simple, lightweight desktop file manager built with Rust and Tauri 2,
 React and TypeScript.
 
-**Status:** v0.5 complete. See `RUST_EXPLORER_V0.5.md` for the spec.
+**Status:** v0.6 complete. See `RUST_EXPLORER_V0.6.md` for the spec.
 
 ## Requirements
 
@@ -69,6 +69,13 @@ bun run build   # runs tsc + vite build
 - Open the current directory in the system terminal or an external
   editor (VSCodium, VS Code, Cursor, Zed, Sublime Text, generic
   `editor`; clear error when none is installed — no silent fallback)
+- Storage panel: analyze the current folder for apparent-size totals,
+  per-category usage (images/video/audio/documents/archives/code/apps)
+  and top-level folder breakdown, with live scan progress, cancel and
+  partial-result labels
+- Large files by a size threshold (default 100 MB, sortable, capped at
+  500 matches) and exact-duplicate detection (size groups, then
+  SHA-256 byte comparison, redundant bytes per group)
 - Loading, empty, in-progress, search and filesystem error states
 - Starts in the user's home directory
 
@@ -77,7 +84,9 @@ bun run build   # runs tsc + vite build
 - Deletion is permanent — there is no trash or undo
 - No overwrite option: existing destination items are never replaced
 - Breadcrumbs assume POSIX (`/`) paths — Windows paths are not supported
-- Symlinks are never followed recursively (copied/deleted as links)
+- Symlinks are never followed recursively (copied/deleted as links);
+  storage scans count them as neither files nor folders and never
+  traverse them, so a link target's size is not included
 - Opening files relies on the system opener (xdg-open on Linux)
 - Sidebar quick links show an error if the folder does not exist
 - Cross-filesystem moves use copy-then-delete (source kept until the
@@ -97,7 +106,10 @@ bun run build   # runs tsc + vite build
   repository-root walk
 - Terminal and editor discovery walk a fixed candidate list on `PATH`;
   apps under other names must be symlinked to a known candidate
+- Storage sizes are apparent sizes (no block-allocation rounding);
+  large-file results cap at 500 matches, duplicate hashing re-checks
+  size/mtime so files changing mid-scan drop out of the report, and
+  scans are one-shot (no background or scheduled re-scanning)
 
 Out of scope: split panes, previews/thumbnails, bookmarks sync,
-storage analysis, full Git client (commits, branches, diffs), AI
-features.
+full Git client (commits, branches, diffs), AI features.
