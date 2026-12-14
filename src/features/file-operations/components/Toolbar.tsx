@@ -35,18 +35,19 @@ export function Toolbar({
 }) {
   return (
     <div className="toolbar">
-      <button type="button" disabled={disabled || !canCopy} onClick={onCopy}>
+      <button type="button" className="btn" disabled={disabled || !canCopy} onClick={onCopy}>
         Copy
       </button>
-      <button type="button" disabled={disabled || !canCopy} onClick={onCut}>
+      <button type="button" className="btn" disabled={disabled || !canCopy} onClick={onCut}>
         Cut
       </button>
-      <button type="button" disabled={disabled || !canPaste} onClick={onPaste}>
+      <button type="button" className="btn" disabled={disabled || !canPaste} onClick={onPaste}>
         Paste
       </button>
       <span className="toolbar-sep" aria-hidden="true" />
       <button
         type="button"
+        className="btn"
         disabled={disabled || renaming || !canRename}
         onClick={onRename}
       >
@@ -54,7 +55,7 @@ export function Toolbar({
       </button>
       <button
         type="button"
-        className="danger"
+        className="btn btn-danger"
         disabled={disabled || !canCopy}
         onClick={onDelete}
       >
@@ -113,10 +114,10 @@ export function ConflictBar({
         Already exists: {shown}
         {more}. Nothing was overwritten.
       </span>
-      <button type="button" onClick={onKeepBoth}>
+      <button type="button" className="btn btn-primary" onClick={onKeepBoth}>
         Keep both
       </button>
-      <button type="button" onClick={onCancel}>
+      <button type="button" className="btn" onClick={onCancel}>
         Cancel
       </button>
     </div>
@@ -138,10 +139,10 @@ export function DeleteBar({
         Delete {count} item(s)? This may be permanent — there is no trash
         backup.
       </span>
-      <button type="button" onClick={onConfirm}>
+      <button type="button" className="btn btn-danger" onClick={onConfirm}>
         Delete
       </button>
-      <button type="button" onClick={onCancel}>
+      <button type="button" className="btn" onClick={onCancel}>
         Cancel
       </button>
     </div>

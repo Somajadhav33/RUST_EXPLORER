@@ -56,7 +56,7 @@ export function FileRow({
           </>
         )}
       </td>
-      <td>{fileType(entry)}</td>
+      <td className="type">{fileType(entry)}</td>
       <td className="num">{entry.isDirectory ? "—" : formatSize(entry.sizeBytes)}</td>
       <td className="num">{formatDate(entry.modifiedAt)}</td>
       {location !== undefined && (
