@@ -4,18 +4,31 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  background: var(--bg-app);
 }
 
 .shell-header {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 10px 16px;
+  gap: var(--sp-5);
+  padding: var(--sp-3) var(--sp-5);
   border-bottom: 1px solid var(--border);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }
 
 .brand {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+}
+
+/* blur unsupported: solid surface, same hierarchy */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .shell-header,
+  .sidebar {
+    background: var(--bg-secondary);
+  }
 }
 
 .current-path {
@@ -69,18 +82,20 @@
 }
 
 .sidebar {
-  width: 220px;
+  width: 224px;
   flex-shrink: 0;
-  padding: 12px;
+  padding: var(--sp-4) var(--sp-3);
   border-right: 1px solid var(--border);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  overflow-y: auto;
 }
 
 .sidebar h2 {
-  margin: 0 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  margin: var(--sp-5) 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
   color: var(--text-secondary);
 }
 
@@ -93,12 +108,13 @@
 .sidebar button {
   display: block;
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--sp-1) var(--sp-2);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: var(--fs-md);
   text-align: left;
   cursor: pointer;
 }
@@ -109,8 +125,9 @@
 
 .content {
   flex: 1;
-  padding: 16px;
+  padding: var(--sp-5);
   overflow: auto;
+  background: var(--bg-content);
 }
 
 .status {
@@ -120,17 +137,18 @@
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
 }
 
 .toolbar button,
 .confirm-bar button {
-  padding: 4px 12px;
+  padding: var(--sp-1) var(--sp-4);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-content);
   font: inherit;
+  font-size: var(--fs-md);
   color: var(--text);
   cursor: pointer;
 }
@@ -138,11 +156,33 @@
 .toolbar button:hover:not(:disabled),
 .confirm-bar button:hover:not(:disabled) {
   background: var(--bg-hover);
+  border-color: var(--border-strong);
 }
 
 .toolbar button:disabled {
   color: var(--text-disabled);
   cursor: default;
+}
+
+.toolbar button.danger {
+  color: var(--error);
+  border-color: var(--error-border);
+}
+
+.toolbar button.danger:hover:not(:disabled) {
+  background: var(--error-soft);
+}
+
+.toolbar button.danger:disabled {
+  color: var(--text-disabled);
+  border-color: var(--border);
+}
+
+.toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 var(--sp-1);
+  background: var(--border);
 }
 
 .feedback {
@@ -412,14 +452,27 @@
 .sidebar .sidebar-action {
   display: inline-block;
   width: auto;
-  padding: 0 7px;
-  font-size: 14px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-base);
   line-height: 1.5;
+  background: var(--bg-content);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--neo-rest);
+}
+
+.sidebar .sidebar-action:hover:not(:disabled) {
+  background: var(--bg-secondary);
+}
+
+.sidebar .sidebar-action:active:not(:disabled) {
+  box-shadow: var(--neo-press);
 }
 
 .sidebar .sidebar-action:disabled {
   color: var(--text-disabled);
   cursor: default;
+  box-shadow: none;
+  background: none;
 }
 
 .sidebar li {
@@ -434,6 +487,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sidebar .sidebar-link.current {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-weight: var(--fw-medium);
 }
 
 .sidebar .sidebar-remove {
@@ -456,9 +515,13 @@
 }
 
 .dev-section {
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: var(--sp-5);
+  padding-top: var(--sp-4);
   border-top: 1px solid var(--border);
+}
+
+.dev-section h2 {
+  margin-top: 0;
 }
 
 .dev-path,

@@ -33,6 +33,8 @@ export function Sidebar({
   onOpenStorage: () => void;
 }) {
   const canAdd = currentPath !== "" && !bookmarks.includes(currentPath);
+  const linkClass = (p: string) => (p === currentPath ? "sidebar-link current" : "sidebar-link");
+  const current = (p: string) => (p === currentPath ? ("page" as const) : undefined);
   return (
     <nav className="sidebar" aria-label="Places and bookmarks">
       {home && (
@@ -40,17 +42,20 @@ export function Sidebar({
           <h2>Places</h2>
           <ul>
             <li>
-              <button type="button" onClick={() => onNavigate(home)}>
+              <button type="button" className={linkClass(home)} aria-current={current(home)} onClick={() => onNavigate(home)}>
                 Home
               </button>
             </li>
-            {PLACES.map((place) => (
-              <li key={place}>
-                <button type="button" onClick={() => onNavigate(`${home}/${place}`)}>
-                  {place}
-                </button>
-              </li>
-            ))}
+            {PLACES.map((place) => {
+              const p = `${home}/${place}`;
+              return (
+                <li key={place}>
+                  <button type="button" className={linkClass(p)} aria-current={current(p)} onClick={() => onNavigate(p)}>
+                    {place}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -74,7 +79,8 @@ export function Sidebar({
             <li key={b} className={isUnavailable ? "unavailable" : undefined}>
               <button
                 type="button"
-                className="sidebar-link"
+                className={linkClass(b)}
+                aria-current={current(b)}
                 title={isUnavailable ? `Unavailable: ${b}` : b}
                 onClick={() => onNavigate(b)}
               >

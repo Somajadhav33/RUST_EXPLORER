@@ -44,6 +44,7 @@ export function Toolbar({
       <button type="button" disabled={disabled || !canPaste} onClick={onPaste}>
         Paste
       </button>
+      <span className="toolbar-sep" aria-hidden="true" />
       <button
         type="button"
         disabled={disabled || renaming || !canRename}
@@ -51,7 +52,12 @@ export function Toolbar({
       >
         Rename
       </button>
-      <button type="button" disabled={disabled || !canCopy} onClick={onDelete}>
+      <button
+        type="button"
+        className="danger"
+        disabled={disabled || !canCopy}
+        onClick={onDelete}
+      >
         Delete
       </button>
       {clipboard && (
