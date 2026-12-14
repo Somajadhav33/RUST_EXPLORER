@@ -847,6 +847,79 @@
 }
 
 .dup-meta {
-  color: var(--text-disabled);
+  color: var(--text-secondary);
   white-space: nowrap;
+}
+
+/* Interaction states (v0.7) */
+.status.error {
+  font-weight: var(--fw-medium);
+}
+
+.empty-state {
+  margin: var(--sp-6) auto;
+  padding: var(--sp-5) var(--sp-6);
+  max-width: 380px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: var(--fs-md);
+  background: var(--bg-secondary);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+/* Responsive — practical laptop down to narrow windows */
+@media (max-width: 900px) {
+  .sidebar {
+    width: 176px;
+    padding: var(--sp-3) var(--sp-2);
+  }
+
+  .shell-header {
+    gap: var(--sp-3);
+    padding: var(--sp-2) var(--sp-4);
+  }
+
+  .content {
+    padding: var(--sp-4);
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .search-box input {
+    width: 130px;
+  }
+
+  .metrics {
+    gap: var(--sp-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar {
+    width: 148px;
+  }
+
+  .brand {
+    display: none;
+  }
+
+  .filter-bar {
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    max-width: 130px;
+  }
+
+  .cat-row {
+    grid-template-columns: 72px 1fr auto;
+    gap: var(--sp-2);
+  }
+
+  .dup-group li {
+    gap: var(--sp-2);
+  }
 }

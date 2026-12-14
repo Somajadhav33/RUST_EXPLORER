@@ -90,6 +90,7 @@ export function Sidebar({
                 type="button"
                 className="sidebar-remove"
                 aria-label={`Remove bookmark ${basename(b)}`}
+                title={`Remove bookmark ${basename(b)}`}
                 onClick={() => onRemoveBookmark(b)}
               >
                 ×

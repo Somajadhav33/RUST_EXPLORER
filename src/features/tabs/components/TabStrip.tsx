@@ -46,6 +46,7 @@ export function TabStrip({
               type="button"
               className="tab-close"
               aria-label={`Close ${base}`}
+              title={`Close ${base}`}
               onClick={() => onClose(tab.id)}
             >
               ×
@@ -53,7 +54,13 @@ export function TabStrip({
           </div>
         );
       })}
-      <button type="button" className="tab-new" aria-label="New tab" onClick={onNew}>
+      <button
+        type="button"
+        className="tab-new"
+        aria-label="New tab"
+        title="New tab (Ctrl+T)"
+        onClick={onNew}
+      >
         +
       </button>
     </div>
