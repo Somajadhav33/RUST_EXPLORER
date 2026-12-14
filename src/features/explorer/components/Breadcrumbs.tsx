@@ -40,7 +40,12 @@ export function Breadcrumbs({
       {crumbs.map((crumb, i) => (
         <span key={crumb.path}>
           {i > 0 && <span className="sep">/</span>}
-          <button type="button" onClick={() => onNavigate(crumb.path)}>
+          <button
+            type="button"
+            className={i === crumbs.length - 1 ? "current" : undefined}
+            aria-current={i === crumbs.length - 1 ? "page" : undefined}
+            onClick={() => onNavigate(crumb.path)}
+          >
             {crumb.label}
           </button>
         </span>
