@@ -3,7 +3,7 @@
 A simple, lightweight desktop file manager built with Rust and Tauri 2,
 React and TypeScript.
 
-**Status:** v0.6 complete. See `RUST_EXPLORER_V0.6.md` for the spec.
+**Status:** v0.7 complete. See `RUST_EXPLORER_V0.7.md` for the spec.
 
 ## Requirements
 
@@ -36,6 +36,27 @@ bun run tauri build
 cd src-tauri && cargo fmt --check && cargo check && cargo test
 bun run build   # runs tsc + vite build
 ```
+
+## Design (v0.7)
+
+Rust Explorer uses a "Glass + Neo" visual system — flat foundations with
+restrained glass and neumorphic accents:
+
+- **Tokens** (`src/styles/tokens.css`): one colour palette, spacing
+  scale, radii, type scale, glass and neumorphic variables. All colours
+  are defined there — no hard-coded hex elsewhere.
+- **Base** (`src/styles/base.css`): element defaults, one global
+  `:focus-visible` ring, control transitions, `prefers-reduced-motion`
+  support.
+- **Shared primitives** (`src/styles/components.css`): `.btn` /
+  `.btn-primary` / `.btn-danger`, `.badge` — one button family for
+  toolbars, panels, and dialogs.
+- **Glass**: translucent white surfaces with blur on the app header and
+  sidebar only, with a solid fallback when backdrop blur is unsupported.
+- **Neumorphism**: pressed-in shadows on small controls (active filter
+  buttons, primary buttons), never on cards or file rows.
+- **Flat**: the file list and data-heavy views stay flat; selection uses
+  a soft accent tint and a left accent bar, never heavy shadows.
 
 ## Features
 
