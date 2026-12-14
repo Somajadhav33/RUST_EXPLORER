@@ -1,14 +1,21 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, UNIX_EPOCH};
 
-use crate::models::storage::{FolderSummary, LargeFile, LargeFileScan, StorageAnalysis};
+use sha2::{Digest, Sha256};
+
+use crate::models::storage::{
+    DuplicateFile, DuplicateGroup, DuplicateScan, FolderSummary, LargeFile, LargeFileScan,
+    StorageAnalysis,
+};
 
 /// One regular file discovered during a scan. Sizes are apparent
 /// (logical) bytes from metadata — never contents.
+#[derive(Clone)]
 pub struct ScannedFile {
     pub path: PathBuf,
     pub size: u64,
@@ -221,6 +228,141 @@ pub fn find_large_files(
         partial: outcome.skipped > 0,
         cancelled: outcome.cancelled,
         truncated: total_matches > LARGE_FILE_CAP,
+        duration_ms: started.elapsed().as_millis() as u64,
+    }
+}
+
+/// Hashing chunk size: files are streamed, never held in memory.
+const HASH_CHUNK: usize = 64 * 1024;
+
+enum HashResult {
+    Hashed(Vec<u8>),
+    Unreadable,
+    Changed,
+}
+
+/// SHA-256 a file in fixed-size chunks. Metadata is re-checked after
+/// reading: a size or mtime that moved means the content is not
+/// trustworthy, so the file is reported as `Changed` instead of being
+/// grouped. `expected_size` guards against edits between the walk and
+/// the hash stage.
+fn hash_file(path: &Path, expected_size: u64) -> HashResult {
+    let Ok(pre) = fs::metadata(path) else {
+        return HashResult::Unreadable;
+    };
+    if pre.len() != expected_size {
+        return HashResult::Changed;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return HashResult::Unreadable;
+    };
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; HASH_CHUNK];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(_) => return HashResult::Unreadable,
+        }
+    }
+    let Ok(post) = fs::metadata(path) else {
+        return HashResult::Unreadable;
+    };
+    if post.len() != pre.len() || post.modified().ok() != pre.modified().ok() {
+        return HashResult::Changed;
+    }
+    HashResult::Hashed(hasher.finalize().to_vec())
+}
+
+/// Exact-duplicate detection, staged per spec: group by size during
+/// the walk, hash only sizes with two or more candidates (each file
+/// hashed at most once), then keep hash groups of two or more.
+/// Read-only; never follows symlinks (the walk handles that).
+pub fn find_duplicates(
+    root: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, u64),
+) -> DuplicateScan {
+    let started = Instant::now();
+    // ponytail: candidate paths for every distinct size held until the
+    // walk ends; two-pass count-then-collect if multi-million-file
+    // trees ever matter
+    let mut by_size: HashMap<u64, Vec<ScannedFile>> = HashMap::new();
+    let outcome = walk(
+        root,
+        cancel,
+        |f| {
+            by_size.entry(f.size).or_default().push(f.clone());
+        },
+        on_progress,
+    );
+
+    let mut cancelled = outcome.cancelled;
+    let mut skipped = outcome.skipped;
+    let mut changed = 0u64;
+    let mut by_hash: HashMap<Vec<u8>, Vec<ScannedFile>> = HashMap::new();
+
+    for (size, files) in by_size {
+        if files.len() < 2 {
+            continue;
+        }
+        for f in files {
+            if cancel.load(Ordering::Relaxed) {
+                cancelled = true;
+                break;
+            }
+            match hash_file(&f.path, size) {
+                HashResult::Hashed(hash) => {
+                    by_hash.entry(hash).or_default().push(f);
+                }
+                HashResult::Unreadable => skipped += 1,
+                HashResult::Changed => changed += 1,
+            }
+        }
+        if cancelled {
+            break;
+        }
+    }
+
+    let mut groups: Vec<DuplicateGroup> = by_hash
+        .into_values()
+        .filter(|files| files.len() >= 2)
+        .map(|mut files| {
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+            let size = files[0].size;
+            DuplicateGroup {
+                size,
+                redundant_bytes: size.saturating_mul(files.len() as u64 - 1),
+                files: files
+                    .into_iter()
+                    .map(|f| DuplicateFile {
+                        name: f
+                            .path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        path: f.path.to_string_lossy().into_owned(),
+                        modified_ms: f.modified_ms,
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    groups.sort_by(|a, b| {
+        b.redundant_bytes
+            .cmp(&a.redundant_bytes)
+            .then_with(|| b.size.cmp(&a.size))
+    });
+
+    DuplicateScan {
+        redundant_bytes: groups.iter().map(|g| g.redundant_bytes).sum(),
+        groups,
+        scanned_files: outcome.files,
+        scanned_bytes: outcome.bytes,
+        skipped,
+        changed,
+        partial: skipped > 0 || changed > 0,
+        cancelled,
         duration_ms: started.elapsed().as_millis() as u64,
     }
 }
@@ -605,6 +747,149 @@ mod tests {
         let out = find_large_files(&root, 0, &cancel, |_, _| {});
         assert!(out.cancelled);
         assert!(out.files.is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn dup_run(root: &Path) -> DuplicateScan {
+        let cancel = AtomicBool::new(false);
+        find_duplicates(root, &cancel, |_, _| {})
+    }
+
+    #[test]
+    fn duplicates_group_by_content_not_filename() {
+        let root = temp_dir("dup_content");
+        let content = b"hello world!!"; // 13 bytes
+        fs::write(root.join("a.bin"), content).unwrap();
+        fs::write(root.join("renamed.copy"), content).unwrap();
+        fs::write(root.join("other.txt"), b"different!").unwrap();
+
+        let out = dup_run(&root);
+        assert!(!out.cancelled);
+        assert!(!out.partial);
+        assert_eq!(out.groups.len(), 1);
+        let g = &out.groups[0];
+        assert_eq!(g.size, 13);
+        assert_eq!(g.files.len(), 2);
+        let names: Vec<&str> = g.files.iter().map(|f| f.name.as_str()).collect();
+        assert!(names.contains(&"a.bin"));
+        assert!(names.contains(&"renamed.copy"));
+        assert_eq!(g.redundant_bytes, 13);
+        assert_eq!(out.redundant_bytes, 13);
+        // read-only: contents untouched
+        assert_eq!(fs::read(root.join("a.bin")).unwrap(), content);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn same_size_different_content_is_not_grouped() {
+        let root = temp_dir("dup_samesize");
+        fs::write(root.join("x.bin"), b"AAAAAAAAAA").unwrap();
+        fs::write(root.join("y.bin"), b"BBBBBBBBBB").unwrap();
+
+        let out = dup_run(&root);
+        assert!(out.groups.is_empty());
+        assert_eq!(out.redundant_bytes, 0);
+        assert_eq!(out.scanned_files, 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn empty_files_are_grouped_with_zero_redundancy() {
+        let root = temp_dir("dup_empty");
+        fs::write(root.join("e1"), b"").unwrap();
+        fs::write(root.join("e2"), b"").unwrap();
+
+        let out = dup_run(&root);
+        assert_eq!(out.groups.len(), 1);
+        assert_eq!(out.groups[0].size, 0);
+        assert_eq!(out.groups[0].files.len(), 2);
+        assert_eq!(out.groups[0].redundant_bytes, 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_duplicates_hash_across_chunks() {
+        let root = temp_dir("dup_large");
+        let content = vec![b'z'; 200_000]; // > 64 KiB chunk
+        fs::write(root.join("l1"), &content).unwrap();
+        fs::write(root.join("l2"), &content).unwrap();
+
+        let out = dup_run(&root);
+        assert_eq!(out.groups.len(), 1);
+        assert_eq!(out.groups[0].size, 200_000);
+        assert_eq!(out.groups[0].redundant_bytes, 200_000);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn multiple_groups_sort_by_redundancy_and_total_correctly() {
+        let root = temp_dir("dup_multi");
+        for name in ["g1a", "g1b", "g1c"] {
+            fs::write(root.join(name), vec![b'1'; 10]).unwrap();
+        }
+        fs::write(root.join("g2a"), b"4444").unwrap();
+        fs::write(root.join("g2b"), b"4444").unwrap();
+
+        let out = dup_run(&root);
+        assert_eq!(out.groups.len(), 2);
+        // 3×10B → redundant 20; 2×4B → redundant 4; sorted desc
+        assert_eq!(out.groups[0].redundant_bytes, 20);
+        assert_eq!(out.groups[0].files.len(), 3);
+        assert_eq!(out.groups[1].redundant_bytes, 4);
+        assert_eq!(out.redundant_bytes, 24);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unreadable_candidate_is_skipped_and_never_grouped() {
+        let root = temp_dir("dup_unreadable");
+        fs::write(root.join("readable"), b"55555").unwrap();
+        let locked = root.join("locked");
+        fs::write(&locked, b"55555").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::File::open(&locked).is_ok() {
+            // running as root: permissions do not apply, skip assertion
+            let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o644));
+            let _ = fs::remove_dir_all(&root);
+            return;
+        }
+
+        let out = dup_run(&root);
+        assert!(out.partial);
+        assert_eq!(out.skipped, 1);
+        assert!(out.groups.is_empty());
+
+        let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o644));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn hash_file_reports_changed_unreadable_and_hashed() {
+        let root = temp_dir("dup_hashunit");
+        let path = root.join("f");
+        fs::write(&path, b"12345").unwrap();
+
+        assert!(matches!(hash_file(&path, 5), HashResult::Hashed(_)));
+        // expected size no longer matches: changed between walk and hash
+        assert!(matches!(hash_file(&path, 999), HashResult::Changed));
+        // disappeared before hashing
+        assert!(matches!(
+            hash_file(&root.join("missing"), 5),
+            HashResult::Unreadable
+        ));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn duplicate_scan_cancelled_returns_no_groups() {
+        let root = temp_dir("dup_cancel");
+        fs::write(root.join("a"), b"same").unwrap();
+        fs::write(root.join("b"), b"same").unwrap();
+        let cancel = AtomicBool::new(true);
+        let out = find_duplicates(&root, &cancel, |_, _| {});
+        assert!(out.cancelled);
+        assert!(out.groups.is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 }

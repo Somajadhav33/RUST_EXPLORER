@@ -27,6 +27,7 @@ pub fn run() {
             commands::launch::open_in_editor,
             commands::storage::analyze_storage,
             commands::storage::find_large_files,
+            commands::storage::find_duplicates,
             commands::storage::cancel_storage_scan
         ])
         .run(tauri::generate_context!())

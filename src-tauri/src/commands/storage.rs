@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicBool;
 
 use tauri::{AppHandle, Emitter};
 
-use crate::models::storage::{LargeFileScan, StorageAnalysis, StorageProgress};
+use crate::models::storage::{DuplicateScan, LargeFileScan, StorageAnalysis, StorageProgress};
 use crate::services::storage;
 
 /// Shared scan plumbing: validate the root, register cancellation,
@@ -71,6 +71,20 @@ pub async fn find_large_files(
 ) -> Result<LargeFileScan, String> {
     run_scan(app, root, scan_id, move |dir, flag, progress| {
         storage::find_large_files(dir, threshold, flag, progress)
+    })
+    .await
+}
+
+/// Find byte-identical files within `root` (read-only, staged
+/// size-grouping then SHA-256, bounded memory).
+#[tauri::command]
+pub async fn find_duplicates(
+    app: AppHandle,
+    root: String,
+    scan_id: String,
+) -> Result<DuplicateScan, String> {
+    run_scan(app, root, scan_id, |dir, flag, progress| {
+        storage::find_duplicates(dir, flag, progress)
     })
     .await
 }

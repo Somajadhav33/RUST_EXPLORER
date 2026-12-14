@@ -63,3 +63,40 @@ pub struct LargeFileScan {
     pub truncated: bool,
     pub duration_ms: u64,
 }
+
+/// One file inside a duplicate group.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateFile {
+    pub path: String,
+    pub name: String,
+    pub modified_ms: Option<u64>,
+}
+
+/// Files with byte-identical content (SHA-256 confirmed). The app
+/// never selects a file to keep and never modifies anything;
+/// `redundant_bytes` = (copies − 1) × size is purely informational.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateGroup {
+    pub size: u64,
+    pub redundant_bytes: u64,
+    pub files: Vec<DuplicateFile>,
+}
+
+/// Result of an exact-duplicate scan. `skipped` = unreadable entries,
+/// `changed` = files whose metadata moved during hashing (excluded
+/// from groups as unreliable); either makes the scan `partial`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateScan {
+    pub groups: Vec<DuplicateGroup>,
+    pub redundant_bytes: u64,
+    pub scanned_files: u64,
+    pub scanned_bytes: u64,
+    pub skipped: u64,
+    pub changed: u64,
+    pub partial: bool,
+    pub cancelled: bool,
+    pub duration_ms: u64,
+}
