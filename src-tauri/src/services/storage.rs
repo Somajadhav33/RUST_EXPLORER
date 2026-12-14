@@ -9,8 +9,8 @@ use std::time::{Instant, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 use crate::models::storage::{
-    DuplicateFile, DuplicateGroup, DuplicateScan, FolderSummary, LargeFile, LargeFileScan,
-    StorageAnalysis,
+    CategoryUsage, DuplicateFile, DuplicateGroup, DuplicateScan, FolderSummary, LargeFile,
+    LargeFileScan, StorageAnalysis,
 };
 
 /// One regular file discovered during a scan. Sizes are apparent
@@ -125,10 +125,73 @@ pub fn walk(
     out
 }
 
-/// Read-only analysis of `root`: totals, duration, and per-top-level
-/// folder aggregation — all from the same walk, so folder sums are
-/// disjoint subsets of the total (loose files under the root are
-/// counted in totals but belong to no folder row).
+/// Central classification rules: (category, file extensions). First
+/// match wins; add new categories here only. Classification is
+/// extension-based — file contents are never opened for this.
+const CATEGORY_RULES: &[(&str, &[&str])] = &[
+    (
+        "Images",
+        &[
+            "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "tif", "tiff", "avif", "heic",
+        ],
+    ),
+    (
+        "Videos",
+        &[
+            "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg",
+        ],
+    ),
+    (
+        "Audio",
+        &["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "wma"],
+    ),
+    (
+        "Documents",
+        &[
+            "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt",
+            "pptx", "odp", "epub",
+        ],
+    ),
+    (
+        "Archives",
+        &["zip", "tar", "gz", "bz2", "xz", "7z", "rar", "tgz", "zst"],
+    ),
+    (
+        "Code",
+        &[
+            "rs", "py", "js", "ts", "jsx", "tsx", "go", "java", "c", "h", "cpp", "hpp", "cs", "rb",
+            "php", "sh", "html", "css", "json", "yaml", "yml", "toml", "xml", "sql", "kt", "swift",
+            "vue", "svelte",
+        ],
+    ),
+    (
+        "Applications",
+        &[
+            "exe", "deb", "rpm", "appimage", "msi", "apk", "dmg", "pkg", "bin", "run",
+        ],
+    ),
+];
+
+/// One category per file: matched extension (case-insensitive),
+/// `Unknown` when there is no usable extension, `Other` for
+/// recognized-but-unlisted extensions.
+fn category_of(path: &Path) -> &'static str {
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return "Unknown";
+    };
+    let lower = ext.to_ascii_lowercase();
+    CATEGORY_RULES
+        .iter()
+        .find(|(_, exts)| exts.contains(&lower.as_str()))
+        .map(|(name, _)| *name)
+        .unwrap_or("Other")
+}
+
+/// Read-only analysis of `root`: totals, duration, per-top-level
+/// folder aggregation, and per-category usage — all from the same
+/// walk, so folder and category sums are disjoint subsets of the
+/// total (loose files under the root are counted in totals and in a
+/// category but belong to no folder row).
 pub fn analyze(
     root: &Path,
     cancel: &AtomicBool,
@@ -136,11 +199,22 @@ pub fn analyze(
 ) -> StorageAnalysis {
     let started = Instant::now();
     let mut folders: HashMap<PathBuf, FolderSummary> = HashMap::new();
+    let mut categories: HashMap<&'static str, CategoryUsage> = HashMap::new();
 
     let outcome = walk(
         root,
         cancel,
         |f| {
+            // every measured file lands in exactly one category
+            let cat = category_of(&f.path);
+            let row = categories.entry(cat).or_insert_with(|| CategoryUsage {
+                name: cat.to_string(),
+                bytes: 0,
+                files: 0,
+            });
+            row.files += 1;
+            row.bytes = row.bytes.saturating_add(f.size);
+
             let Ok(rel) = f.path.strip_prefix(root) else {
                 return;
             };
@@ -167,6 +241,8 @@ pub fn analyze(
 
     let mut top_folders: Vec<FolderSummary> = folders.into_values().collect();
     top_folders.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+    let mut categories: Vec<CategoryUsage> = categories.into_values().collect();
+    categories.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
 
     StorageAnalysis {
         files: outcome.files,
@@ -177,6 +253,7 @@ pub fn analyze(
         cancelled: outcome.cancelled,
         duration_ms: started.elapsed().as_millis() as u64,
         top_folders,
+        categories,
     }
 }
 
@@ -891,5 +968,64 @@ mod tests {
         assert!(out.cancelled);
         assert!(out.groups.is_empty());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn categories_cover_every_bucket_and_reconcile_with_totals() {
+        let root = temp_dir("categories");
+        // one file per bucket, sizes 1..9 bytes so ordering is strict
+        fs::write(root.join("pic.PNG"), vec![b'1'; 9]).unwrap(); // uppercase → Images
+        fs::write(root.join("vid.mp4"), vec![b'2'; 8]).unwrap();
+        fs::write(root.join("aud.mp3"), vec![b'3'; 7]).unwrap();
+        fs::write(root.join("doc.pdf"), vec![b'4'; 6]).unwrap();
+        fs::write(root.join("arc.zip"), vec![b'5'; 5]).unwrap();
+        fs::write(root.join("code.rs"), vec![b'6'; 4]).unwrap();
+        fs::write(root.join("app.deb"), vec![b'7'; 3]).unwrap();
+        fs::write(root.join("noext"), vec![b'8'; 2]).unwrap(); // extensionless
+        fs::write(root.join("weird.xyzzy"), vec![b'9'; 1]).unwrap(); // unlisted
+
+        let out = analyze_run(&root);
+        let names: Vec<&str> = out.categories.iter().map(|c| c.name.as_str()).collect();
+        for expected in [
+            "Images",
+            "Videos",
+            "Audio",
+            "Documents",
+            "Archives",
+            "Code",
+            "Applications",
+            "Unknown",
+            "Other",
+        ] {
+            assert!(names.contains(&expected), "missing category {expected}");
+        }
+        // sorted by bytes desc: Images (9) first
+        assert_eq!(out.categories[0].name, "Images");
+        // every measured file in exactly one category; totals reconcile
+        let cat_bytes: u64 = out.categories.iter().map(|c| c.bytes).sum();
+        let cat_files: u64 = out.categories.iter().map(|c| c.files).sum();
+        assert_eq!(cat_bytes, out.bytes);
+        assert_eq!(cat_bytes, 9 + 8 + 7 + 6 + 5 + 4 + 3 + 2 + 1);
+        assert_eq!(cat_files, out.files);
+        assert_eq!(cat_files, 9);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn categories_empty_on_empty_directory() {
+        let root = temp_dir("categories_empty");
+        let out = analyze_run(&root);
+        assert!(out.categories.is_empty());
+        assert_eq!(out.bytes, 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn category_of_handles_extension_edge_cases() {
+        assert_eq!(category_of(Path::new("/a/.gitignore")), "Unknown");
+        assert_eq!(category_of(Path::new("/a/archive.tar.gz")), "Archives");
+        assert_eq!(category_of(Path::new("/a/UPPER.JS")), "Code");
+        assert_eq!(category_of(Path::new("/a/file")), "Unknown");
+        assert_eq!(category_of(Path::new("/a/x.qqq")), "Other");
     }
 }

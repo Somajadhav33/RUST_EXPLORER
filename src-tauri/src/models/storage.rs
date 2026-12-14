@@ -26,6 +26,17 @@ pub struct StorageAnalysis {
     pub cancelled: bool,
     pub duration_ms: u64,
     pub top_folders: Vec<FolderSummary>,
+    pub categories: Vec<CategoryUsage>,
+}
+
+/// Bytes and file count for one mutually exclusive category. Category
+/// sums always reconcile with `StorageAnalysis.bytes`/`files`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryUsage {
+    pub name: String,
+    pub bytes: u64,
+    pub files: u64,
 }
 
 /// Progress event payload; `scan_id` lets the frontend drop events
