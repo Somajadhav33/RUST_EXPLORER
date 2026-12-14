@@ -22,8 +22,11 @@
   --accent-hover: #1d4ed8;
   --accent-soft: #eff6ff;
   --success: #15803d;
+  --success-soft: #f0fdf4;
+  --success-border: #bbf7d0;
   --warning: #b45309;
   --warning-soft: #fffbeb;
+  --warning-border: #fcd34d;
   --error: #b91c1c;
   --error-soft: #fef2f2;
   --error-border: #fca5a5;

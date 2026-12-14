@@ -67,3 +67,15 @@
   font-weight: var(--fw-medium);
   line-height: 1.7;
 }
+
+.badge.is-ok {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success-border);
+}
+
+.badge.is-warning {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: var(--warning-border);
+}
