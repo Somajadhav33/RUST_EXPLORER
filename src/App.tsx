@@ -18,6 +18,7 @@ import { useBookmarks } from "./features/bookmarks/hooks/useBookmarks";
 import { useRecents } from "./features/recent-locations/hooks/useRecents";
 import { ConflictBar, DeleteBar, Toolbar } from "./features/file-operations/components/Toolbar";
 import { useFileOperations } from "./features/file-operations/hooks/useFileOperations";
+import { StoragePanel } from "./features/storage/components/StoragePanel";
 import "./App.css";
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
   const [tabs, setTabs] = useState<TabState[]>([]);
   const [activeId, setActiveId] = useState("");
   const [openError, setOpenError] = useState("");
+  const [storageOpen, setStorageOpen] = useState(false);
   const bookmarks = useBookmarks();
   const recents = useRecents();
 
@@ -199,7 +201,8 @@ function App() {
         ops.startDelete();
       } else if (e.key === "Escape") {
         e.preventDefault();
-        if (ops.pendingDelete) ops.cancelDelete();
+        if (storageOpen) setStorageOpen(false);
+        else if (ops.pendingDelete) ops.cancelDelete();
         else if (ops.conflicts) ops.cancelConflicts();
         else if (ops.renaming) ops.cancelRename();
         else setSelected(new Set());
@@ -207,7 +210,7 @@ function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, tabs, home, activeId, ops, updateTab]);
+  }, [active, tabs, home, activeId, ops, updateTab, storageOpen]);
 
   function setSelected(next: Set<string>) {
     if (active) updateTab(active.id, { selected: next });
@@ -232,6 +235,14 @@ function App() {
     recents.record(path);
   }
 
+  // reveal = go to the containing folder; load() clears selection, so
+  // location is shown by navigation alone
+  function reveal(path: string) {
+    const i = path.lastIndexOf("/");
+    navigate(i > 0 ? path.slice(0, i) : "/");
+    setStorageOpen(false);
+  }
+
   if (!active) {
     return (
       <AppShell
@@ -245,6 +256,7 @@ function App() {
         recents={recents.recents}
         recentsUnavailable={recents.unavailable}
         onClearRecents={recents.clear}
+        onOpenStorage={() => {}}
       >
         <p className={bootError ? "status error" : "status"} role={bootError ? "alert" : undefined}>
           {bootError || "Loading…"}
@@ -274,6 +286,7 @@ function App() {
       recents={recents.recents}
       recentsUnavailable={recents.unavailable}
       onClearRecents={recents.clear}
+      onOpenStorage={() => setStorageOpen(true)}
     >
       <TabStrip
         tabs={tabs}
@@ -282,7 +295,15 @@ function App() {
         onClose={closeTab}
         onNew={newTab}
       />
-      {status === "ok" && (
+      {storageOpen ? (
+        <StoragePanel
+          root={active.path}
+          onClose={() => setStorageOpen(false)}
+          onReveal={reveal}
+        />
+      ) : (
+        <>
+          {status === "ok" && (
         <Toolbar
           canCopy={selected.size > 0}
           canPaste={ops.clipboard !== null}
@@ -374,6 +395,8 @@ function App() {
             onCancelRename={ops.cancelRename}
           />
         ))}
+        </>
+      )}
     </AppShell>
   );
 }

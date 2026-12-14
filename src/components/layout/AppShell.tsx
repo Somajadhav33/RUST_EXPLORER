@@ -13,6 +13,7 @@ export function AppShell({
   recents,
   recentsUnavailable,
   onClearRecents,
+  onOpenStorage,
   children,
 }: {
   home: string;
@@ -25,6 +26,7 @@ export function AppShell({
   recents: string[];
   recentsUnavailable: Set<string>;
   onClearRecents: () => void;
+  onOpenStorage: () => void;
   children: ReactNode;
 }) {
   return (
@@ -45,6 +47,7 @@ export function AppShell({
           recents={recents}
           recentsUnavailable={recentsUnavailable}
           onClearRecents={onClearRecents}
+          onOpenStorage={onOpenStorage}
         />
         <main className="content">{children}</main>
       </div>

@@ -18,6 +18,7 @@ export function Sidebar({
   recents,
   recentsUnavailable,
   onClearRecents,
+  onOpenStorage,
 }: {
   home: string;
   onNavigate: (path: string) => void;
@@ -29,6 +30,7 @@ export function Sidebar({
   recents: string[];
   recentsUnavailable: Set<string>;
   onClearRecents: () => void;
+  onOpenStorage: () => void;
 }) {
   const canAdd = currentPath !== "" && !bookmarks.includes(currentPath);
   return (
@@ -119,6 +121,19 @@ export function Sidebar({
             </li>
           );
         })}
+      </ul>
+      <h2>Storage</h2>
+      <ul>
+        <li>
+          <button
+            type="button"
+            className="sidebar-link"
+            onClick={onOpenStorage}
+            title="Analyze the current folder"
+          >
+            Analyze storage…
+          </button>
+        </li>
       </ul>
       <DeveloperSection path={currentPath} home={home} />
     </nav>
