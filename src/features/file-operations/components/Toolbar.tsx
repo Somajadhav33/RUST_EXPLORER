@@ -81,6 +81,7 @@ export function Toolbar({
           type="text"
           placeholder="Search…"
           aria-label="Search files"
+          className={searchQuery ? "has-query" : undefined}
           value={searchQuery}
           onChange={(e) => onSearch(e.target.value)}
           onKeyDown={(e) => {

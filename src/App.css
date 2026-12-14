@@ -223,8 +223,8 @@
 .filter-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
 }
 
 .tab-strip {
@@ -299,16 +299,27 @@
 }
 
 .search-box input {
-  width: 170px;
-  padding: 4px 8px;
+  width: 180px;
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
+  background: var(--bg-content);
+  color: var(--text);
+}
+
+.search-box input::placeholder {
+  color: var(--text-disabled);
 }
 
 .search-box input:focus {
   outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.search-box input.has-query {
   border-color: var(--accent);
 }
 
@@ -319,11 +330,13 @@
   line-height: 1;
   color: var(--text-secondary);
   cursor: pointer;
-  padding: 2px 4px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
 }
 
 .search-box button:hover {
   color: var(--text);
+  background: var(--bg-hover);
 }
 
 .file-table td.location {
@@ -337,12 +350,12 @@
 
 .filter-bar button,
 .filter-select {
-  padding: 3px 10px;
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--bg-content);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   cursor: pointer;
 }
@@ -350,18 +363,27 @@
 .filter-bar button:hover,
 .filter-select:hover {
   background: var(--bg-hover);
+  border-color: var(--border-strong);
 }
 
 .filter-bar button.active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-hover);
+  font-weight: var(--fw-medium);
+  box-shadow: var(--neo-press);
 }
 
 .filter-bar button:disabled,
 .filter-select:disabled {
   color: var(--text-disabled);
   cursor: default;
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .file-table th {

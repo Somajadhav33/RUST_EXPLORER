@@ -25,6 +25,7 @@ export function FilterBar({
           key={value}
           type="button"
           className={filter.kind === value ? "active" : ""}
+          aria-pressed={filter.kind === value}
           onClick={() =>
             onChange({ ...filter, kind: value, ext: value === "folders" ? "" : filter.ext })
           }
