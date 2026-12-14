@@ -556,8 +556,8 @@
 .dev-types,
 .dev-muted,
 .dev-error {
-  margin: 0 0 4px;
-  font-size: 12px;
+  margin: 0 0 var(--sp-1);
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -572,12 +572,19 @@
   color: var(--text-secondary);
 }
 
+.dev-branch {
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
 .dev-types {
-  color: var(--text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
 }
 
 .dev-muted {
-  color: var(--text-disabled);
+  color: var(--text-secondary);
 }
 
 .dev-error {
@@ -587,30 +594,15 @@
 
 .dev-actions {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
 }
 
-.dev-actions button {
+.dev-actions .btn {
   flex: 1;
-  width: auto;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-content);
-  color: var(--text);
-  font-size: 12px;
-  text-align: center;
-  cursor: pointer;
-}
-
-.dev-actions button:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.dev-actions button:disabled {
-  color: var(--text-disabled);
-  cursor: default;
+  justify-content: center;
+  padding-left: var(--sp-2);
+  padding-right: var(--sp-2);
 }
 
 /* Storage intelligence panel (v0.6) */

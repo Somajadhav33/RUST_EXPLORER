@@ -7,7 +7,7 @@ function shorten(root: string, home: string): string {
   return root;
 }
 
-function gitSummary(git: GitStatus): string {
+function gitSummary(git: GitStatus) {
   if (!git.available) return git.error ? `Git unavailable: ${git.error}` : "Git unavailable";
   if (git.error) return `Status unavailable: ${git.error}`;
   const head = git.detached ? `detached @ ${git.oid ?? "?"}` : (git.branch ?? "(unknown branch)");
@@ -20,7 +20,11 @@ function gitSummary(git: GitStatus): string {
       ]
         .filter(Boolean)
         .join(" · ");
-  return `${head} · ${counts}`;
+  return (
+    <>
+      <strong className="dev-branch">{head}</strong> · {counts}
+    </>
+  );
 }
 
 export function DeveloperSection({ path, home }: { path: string; home: string }) {
@@ -60,12 +64,21 @@ export function DeveloperSection({ path, home }: { path: string; home: string })
             <p className="dev-muted">Not a Git repository</p>
           )}
           {dev.repo?.root && dev.git && <p className="dev-line">{gitSummary(dev.git)}</p>}
-          {dev.types.length > 0 && <p className="dev-types">{dev.types.join(" · ")}</p>}
+          {dev.types.length > 0 && (
+            <p className="dev-types">
+              {dev.types.map((t) => (
+                <span key={t} className="badge">
+                  {t}
+                </span>
+              ))}
+            </p>
+          )}
         </>
       )}
       <div className="dev-actions">
         <button
           type="button"
+          className="btn"
           onClick={dev.openTerminal}
           disabled={!hasPath || dev.acting}
           title={`Open ${path} in a terminal`}
@@ -74,6 +87,7 @@ export function DeveloperSection({ path, home }: { path: string; home: string })
         </button>
         <button
           type="button"
+          className="btn"
           onClick={dev.openEditor}
           disabled={!hasPath || dev.acting}
           title={`Open ${path} in an editor`}
