@@ -37,3 +37,29 @@ pub struct StorageProgress {
     pub files: u64,
     pub dirs: u64,
 }
+
+/// One file at or above the requested size threshold.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LargeFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub modified_ms: Option<u64>,
+}
+
+/// Result of a large-file scan: matches sorted by size (desc), capped,
+/// plus the scan context needed to label the result honestly.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LargeFileScan {
+    pub files: Vec<LargeFile>,
+    pub threshold: u64,
+    pub scanned_files: u64,
+    pub scanned_bytes: u64,
+    pub skipped: u64,
+    pub partial: bool,
+    pub cancelled: bool,
+    pub truncated: bool,
+    pub duration_ms: u64,
+}

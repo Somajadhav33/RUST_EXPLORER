@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Instant, UNIX_EPOCH};
 
-use crate::models::storage::{FolderSummary, StorageAnalysis};
+use crate::models::storage::{FolderSummary, LargeFile, LargeFileScan, StorageAnalysis};
 
 /// One regular file discovered during a scan. Sizes are apparent
 /// (logical) bytes from metadata — never contents.
@@ -26,6 +26,9 @@ pub struct ScanOutcome {
 
 /// Progress cadence: every N files (plus one final report).
 const PROGRESS_EVERY: u64 = 128;
+
+/// Result cap for large-file scans (same spirit as search's 500).
+pub const LARGE_FILE_CAP: usize = 500;
 
 /// Iterative, stack-safe walk of `root`. Never follows symlinks
 /// (they are not counted at all — by design, not an error), never
@@ -167,6 +170,58 @@ pub fn analyze(
         cancelled: outcome.cancelled,
         duration_ms: started.elapsed().as_millis() as u64,
         top_folders,
+    }
+}
+
+/// Read-only large-file discovery: every regular file at or above
+/// `threshold` within `root`, sorted by size (desc), capped at
+/// [`LARGE_FILE_CAP`] with `truncated` reported honestly.
+pub fn find_large_files(
+    root: &Path,
+    threshold: u64,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, u64),
+) -> LargeFileScan {
+    let started = Instant::now();
+    // ponytail: all matches held in memory before sort+cap — fine for
+    // realistic thresholds; switch to bounded top-k if a threshold of 0
+    // on huge trees ever matters
+    let mut matches: Vec<LargeFile> = Vec::new();
+
+    let outcome = walk(
+        root,
+        cancel,
+        |f| {
+            if f.size >= threshold {
+                matches.push(LargeFile {
+                    name: f
+                        .path
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                    path: f.path.to_string_lossy().into_owned(),
+                    size: f.size,
+                    modified_ms: f.modified_ms,
+                });
+            }
+        },
+        on_progress,
+    );
+
+    matches.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+    let total_matches = matches.len();
+    matches.truncate(LARGE_FILE_CAP);
+
+    LargeFileScan {
+        files: matches,
+        threshold,
+        scanned_files: outcome.files,
+        scanned_bytes: outcome.bytes,
+        skipped: outcome.skipped,
+        partial: outcome.skipped > 0,
+        cancelled: outcome.cancelled,
+        truncated: total_matches > LARGE_FILE_CAP,
+        duration_ms: started.elapsed().as_millis() as u64,
     }
 }
 
@@ -478,6 +533,78 @@ mod tests {
         assert!(out.cancelled);
         assert!(!out.partial);
         assert_eq!(out.files, 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn large_run(root: &Path, threshold: u64) -> LargeFileScan {
+        let cancel = AtomicBool::new(false);
+        find_large_files(root, threshold, &cancel, |_, _| {})
+    }
+
+    #[test]
+    fn large_files_respect_threshold_and_sort_by_size_desc() {
+        let root = temp_dir("large_fixture");
+        fs::write(root.join("small.bin"), vec![b'a'; 10]).unwrap();
+        fs::write(root.join("equal.txt"), vec![b'b'; 20]).unwrap();
+        fs::write(root.join("big.dat"), vec![b'c'; 30]).unwrap();
+
+        let out = large_run(&root, 20);
+        assert!(!out.cancelled);
+        assert!(!out.truncated);
+        assert_eq!(out.threshold, 20);
+        assert_eq!(out.scanned_files, 3);
+        // at-or-above threshold only; sorted by size desc
+        assert_eq!(out.files.len(), 2);
+        assert_eq!(out.files[0].name, "big.dat");
+        assert_eq!(out.files[0].size, 30);
+        assert_eq!(out.files[1].name, "equal.txt");
+        assert_eq!(out.files[1].size, 20);
+        assert!(out.files[0].modified_ms.is_some());
+
+        // scan is read-only: content untouched
+        assert_eq!(fs::read(root.join("small.bin")).unwrap(), vec![b'a'; 10]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_files_fresh_scan_with_changed_threshold() {
+        let root = temp_dir("large_thresholds");
+        fs::write(root.join("a"), vec![b'a'; 5]).unwrap();
+        fs::write(root.join("b"), vec![b'b'; 50]).unwrap();
+
+        assert_eq!(large_run(&root, 1).files.len(), 2);
+        assert_eq!(large_run(&root, 10).files.len(), 1);
+        assert_eq!(large_run(&root, 100).files.len(), 0);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_files_cap_is_reported_as_truncated() {
+        let root = temp_dir("large_cap");
+        for i in 0..(LARGE_FILE_CAP + 10) {
+            fs::write(root.join(format!("f{i:04}")), b"x").unwrap();
+        }
+
+        let out = large_run(&root, 0);
+        assert!(out.truncated);
+        assert_eq!(out.files.len(), LARGE_FILE_CAP);
+        assert_eq!(out.scanned_files as usize, LARGE_FILE_CAP + 10);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn large_files_empty_and_cancelled_states() {
+        let root = temp_dir("large_empty");
+        let out = large_run(&root, 1024);
+        assert!(out.files.is_empty());
+        assert_eq!(out.scanned_files, 0);
+        assert!(!out.cancelled);
+        assert!(!out.partial);
+
+        let cancel = AtomicBool::new(true);
+        let out = find_large_files(&root, 0, &cancel, |_, _| {});
+        assert!(out.cancelled);
+        assert!(out.files.is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 }
