@@ -3,7 +3,7 @@
 A simple, lightweight desktop file manager built with Rust and Tauri 2,
 React and TypeScript.
 
-**Status:** v0.4 complete. See `RUST_EXPLORER_V0.4.md` for the spec.
+**Status:** v0.5 complete. See `RUST_EXPLORER_V0.5.md` for the spec.
 
 ## Requirements
 
@@ -62,6 +62,13 @@ bun run build   # runs tsc + vite build
   paths marked)
 - Recently visited directories (latest 20, most-recent-first, clearable,
   persistent)
+- Developer panel (sidebar): repository root, branch or detached HEAD,
+  clean/dirty state with staged/modified/untracked counts, and
+  project-type labels (Rust, Node.js, Bun, React, Next.js, Python, Go,
+  Maven, Gradle, .NET) — refreshed on navigation with a manual refresh
+- Open the current directory in the system terminal or an external
+  editor (VSCodium, VS Code, Cursor, Zed, Sublime Text, generic
+  `editor`; clear error when none is installed — no silent fallback)
 - Loading, empty, in-progress, search and filesystem error states
 - Starts in the user's home directory
 
@@ -84,6 +91,13 @@ bun run build   # runs tsc + vite build
   failed writes keep the in-memory list until the next change
 - Tab titles use the folder name; duplicate names are disambiguated
   with the parent directory
+- Developer panel covers the current directory only: detection reads
+  marker files and runs read-only `git status` (never modifies a
+  repository), with no parent-directory project detection beyond the
+  repository-root walk
+- Terminal and editor discovery walk a fixed candidate list on `PATH`;
+  apps under other names must be symlinked to a known candidate
 
 Out of scope: split panes, previews/thumbnails, bookmarks sync,
-storage analysis, Git integration, AI features.
+storage analysis, full Git client (commits, branches, diffs), AI
+features.
