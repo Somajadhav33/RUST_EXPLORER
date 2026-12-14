@@ -3,7 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::time::{Instant, UNIX_EPOCH};
+
+use crate::models::storage::{FolderSummary, StorageAnalysis};
 
 /// One regular file discovered during a scan. Sizes are apparent
 /// (logical) bytes from metadata — never contents.
@@ -111,6 +113,61 @@ pub fn walk(
     }
     on_progress(out.files, out.dirs);
     out
+}
+
+/// Read-only analysis of `root`: totals, duration, and per-top-level
+/// folder aggregation — all from the same walk, so folder sums are
+/// disjoint subsets of the total (loose files under the root are
+/// counted in totals but belong to no folder row).
+pub fn analyze(
+    root: &Path,
+    cancel: &AtomicBool,
+    on_progress: impl FnMut(u64, u64),
+) -> StorageAnalysis {
+    let started = Instant::now();
+    let mut folders: HashMap<PathBuf, FolderSummary> = HashMap::new();
+
+    let outcome = walk(
+        root,
+        cancel,
+        |f| {
+            let Ok(rel) = f.path.strip_prefix(root) else {
+                return;
+            };
+            let mut components = rel.components();
+            // two components = file inside a top-level folder; loose
+            // files under the root belong to totals only
+            let (Some(top), Some(_)) = (components.next(), components.next()) else {
+                return;
+            };
+            let top_path = root.join(top.as_os_str());
+            let row = folders
+                .entry(top_path.clone())
+                .or_insert_with(|| FolderSummary {
+                    name: top.as_os_str().to_string_lossy().into_owned(),
+                    path: top_path.to_string_lossy().into_owned(),
+                    files: 0,
+                    bytes: 0,
+                });
+            row.files += 1;
+            row.bytes = row.bytes.saturating_add(f.size);
+        },
+        on_progress,
+    );
+
+    let mut top_folders: Vec<FolderSummary> = folders.into_values().collect();
+    top_folders.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.name.cmp(&b.name)));
+
+    StorageAnalysis {
+        files: outcome.files,
+        dirs: outcome.dirs,
+        bytes: outcome.bytes,
+        skipped: outcome.skipped,
+        partial: outcome.skipped > 0,
+        cancelled: outcome.cancelled,
+        duration_ms: started.elapsed().as_millis() as u64,
+        top_folders,
+    }
 }
 
 /// Registry of active scans: scan id → cancellation flag. One global
@@ -334,5 +391,93 @@ mod tests {
         assert!(flag.load(Ordering::SeqCst));
         unregister_scan(&id);
         assert!(!cancel_scan(&id));
+    }
+
+    fn analyze_run(root: &Path) -> StorageAnalysis {
+        let cancel = AtomicBool::new(false);
+        analyze(root, &cancel, |_, _| {})
+    }
+
+    #[test]
+    fn analysis_totals_and_folder_summaries_reconcile() {
+        let root = temp_dir("analysis_fixture");
+        fs::write(root.join("a.txt"), "abc").unwrap();
+        fs::write(root.join("loose.bin"), "12").unwrap();
+        fs::create_dir(root.join("dir1")).unwrap();
+        fs::create_dir(root.join("dir2")).unwrap();
+        fs::write(root.join("dir1/x"), "0123456789").unwrap();
+        fs::write(root.join("dir1/y"), "012345").unwrap();
+        fs::write(root.join("dir2/z"), "1").unwrap();
+
+        let out = analyze_run(&root);
+        assert_eq!(out.files, 5);
+        assert_eq!(out.bytes, 3 + 2 + 10 + 6 + 1);
+        assert_eq!(out.dirs, 2);
+        assert!(!out.partial);
+        assert!(!out.cancelled);
+
+        // folders sorted by bytes desc; disjoint subsets of the total
+        assert_eq!(out.top_folders.len(), 2);
+        assert_eq!(out.top_folders[0].name, "dir1");
+        assert_eq!(
+            (out.top_folders[0].files, out.top_folders[0].bytes),
+            (2, 16)
+        );
+        assert_eq!(out.top_folders[1].name, "dir2");
+        assert_eq!((out.top_folders[1].files, out.top_folders[1].bytes), (1, 1));
+        let folder_bytes: u64 = out.top_folders.iter().map(|f| f.bytes).sum();
+        let folder_files: u64 = out.top_folders.iter().map(|f| f.files).sum();
+        // root-level loose files (a.txt + loose.bin = 5 bytes) are in
+        // totals but belong to no folder row
+        assert_eq!(folder_bytes + 5, out.bytes);
+        assert_eq!(folder_files + 2, out.files);
+        assert!(out.duration_ms < 60_000);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn analysis_of_empty_directory() {
+        let root = temp_dir("analysis_empty");
+        let out = analyze_run(&root);
+        assert_eq!((out.files, out.dirs, out.bytes, out.skipped), (0, 0, 0, 0));
+        assert!(out.top_folders.is_empty());
+        assert!(!out.partial);
+        assert!(!out.cancelled);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn analysis_partial_when_entries_are_skipped() {
+        let root = temp_dir("analysis_partial");
+        let guarded = root.join("guarded");
+        fs::create_dir(&guarded).unwrap();
+        fs::write(root.join("ok.txt"), "x").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&guarded, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&guarded).is_ok() {
+            let _ = fs::set_permissions(&guarded, fs::Permissions::from_mode(0o755));
+            let _ = fs::remove_dir_all(&root);
+            return;
+        }
+
+        let out = analyze_run(&root);
+        assert!(out.partial);
+        assert_eq!(out.skipped, 1);
+        assert!(!out.cancelled);
+
+        let _ = fs::set_permissions(&guarded, fs::Permissions::from_mode(0o755));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn analysis_cancelled_is_distinct_from_partial() {
+        let root = temp_dir("analysis_cancel");
+        fs::write(root.join("a"), "x").unwrap();
+        let cancel = AtomicBool::new(true);
+        let out = analyze(&root, &cancel, |_, _| {});
+        assert!(out.cancelled);
+        assert!(!out.partial);
+        assert_eq!(out.files, 0);
+        let _ = fs::remove_dir_all(&root);
     }
 }
