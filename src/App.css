@@ -233,6 +233,9 @@
   gap: 2px;
   border-bottom: 1px solid var(--border);
   margin-bottom: var(--sp-4);
+  padding: var(--sp-2) var(--sp-2) 0;
+  background: var(--bg-app);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
 .tab {
@@ -276,13 +279,18 @@
 .tab-close,
 .tab-new {
   border: none;
-  background: none;
+  background: var(--bg-content);
   font-size: 14px;
   line-height: 1;
   color: var(--text-secondary);
   cursor: pointer;
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-sm);
+  box-shadow: var(--neo-rest);
+}
+
+.tab-new:active {
+  box-shadow: var(--neo-press);
 }
 
 .tab-close:hover,
@@ -358,6 +366,14 @@
   font-size: var(--fs-md);
   color: var(--text);
   cursor: pointer;
+}
+
+.filter-bar button {
+  box-shadow: var(--neo-rest);
+}
+
+.filter-bar button:active:not(:disabled) {
+  box-shadow: var(--neo-press);
 }
 
 .filter-bar button:hover,

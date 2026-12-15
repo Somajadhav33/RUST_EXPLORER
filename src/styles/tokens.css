@@ -2,7 +2,7 @@
    Components reference these; never scatter raw colours/radii/spacing. */
 :root {
   /* colour — surfaces */
-  --bg-app: #f5f6f8;
+  --bg-app: #e9edf4;
   --bg-content: #ffffff;
   --bg-secondary: #f2f4f7;
   --bg-hover: #f2f4f7;
