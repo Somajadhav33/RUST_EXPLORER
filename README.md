@@ -30,6 +30,43 @@ bun run tauri dev
 bun run tauri build
 ```
 
+## Install
+
+`bun run tauri build` produces four packages in
+`src-tauri/target/release/bundle/`. Install one of them (the app
+launches as **Rust Explorer** from your app menu, or run `tauri-app`):
+
+**Debian / Ubuntu**
+
+```bash
+sudo apt install "./src-tauri/target/release/bundle/deb/Rust Explorer_0.1.0_amd64.deb"
+```
+
+**Fedora**
+
+```bash
+sudo rpm -i "src-tauri/target/release/bundle/rpm/Rust Explorer-0.1.0-1.x86_64.rpm"
+```
+
+**Arch (pacman — uses the shipped PKGBUILD)**
+
+```bash
+mkdir -p pkg && cd pkg
+cp "../src-tauri/target/release/bundle/pacman/PKGBUILD" \
+   "../src-tauri/target/release/bundle/pacman/Rust Explorer_0.1.0_x86_64.tar.gz" .
+makepkg -si
+```
+
+**Any distro (AppImage — no install)**
+
+```bash
+chmod +x "src-tauri/target/release/bundle/appimage/Rust Explorer_0.1.0_amd64.AppImage"
+"src-tauri/target/release/bundle/appimage/Rust Explorer_0.1.0_amd64.AppImage"
+```
+
+Runtime dependency on all paths: `webkit2gtk-4.1` (usually already
+present on desktop Linux).
+
 ## Checks
 
 ```bash
