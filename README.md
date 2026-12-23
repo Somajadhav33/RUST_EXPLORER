@@ -58,6 +58,12 @@ restrained glass and neumorphic accents:
 - **Flat**: the file list and data-heavy views stay flat; selection uses
   a soft accent tint and a left accent bar, never heavy shadows.
 
+## Usage
+
+See [docs/USAGE.md](docs/USAGE.md) for the full user guide:
+navigation, file operations, search and filters, tabs and bookmarks,
+Developer Mode, Storage Intelligence, and keyboard shortcuts.
+
 ## Features
 
 - Browse directories, list files and folders with metadata
